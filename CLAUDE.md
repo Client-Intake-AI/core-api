@@ -10,9 +10,11 @@ Backend (API + background worker) for the **[P0] Client Intake Portal**: prospec
 
 ## Stack
 
-Kotlin · Micronaut · Gradle (Kotlin DSL) · REST/JSON · Postgres · Liquibase (SQL changesets) · jOOQ · JUnit 5 / Kotest · Testcontainers · Docker (plain JVM) · DigitalOcean App Platform (Canadian region).
+Kotlin · JDK 25 · Micronaut · Gradle (Kotlin DSL) · REST/JSON · Postgres · Liquibase (SQL changesets) · jOOQ · JUnit 5 / Kotest · Testcontainers · Docker (plain JVM) · DigitalOcean App Platform (Canadian region).
 
 No gRPC to the browser. No GraalVM native image for P0.
+
+JDK 25 is required: the Micronaut 5 Gradle plugin won't run on older JDKs. Local builds, CI, and the Docker base image (`eclipse-temurin:25-jre`) all use it.
 
 ## Commands
 
