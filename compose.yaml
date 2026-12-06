@@ -1,0 +1,11 @@
+# Local Postgres for running the API and worker. Tests use Testcontainers instead.
+name: core-api
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: core_api
+      POSTGRES_USER: core_api
+      POSTGRES_PASSWORD: core_api
+    ports:
+      - "5432:5432"
