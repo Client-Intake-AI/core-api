@@ -1,0 +1,131 @@
+# core-api
+
+Backend (API + background worker) for the **[P0] Client Intake Portal**: prospective clients submit an intake form; a law firm reviews it, runs a conflict check, and generates an AI-assisted draft Ontario Statement of Claim (Form 14A) for Personal Injury matters. A lawyer authorizes and certifies every step. The AI never signs or files.
+
+- Design (source of truth): [P0] Low Level Design Overview — https://linear.app/prince-minhas/document/p0-low-level-design-overview-bad9d0acf55d
+- Requirements + prototype code (`IntakePortalAndClaimDrafter.jsx`): https://linear.app/prince-minhas/document/client-intake-portal-requirements-bf9511462ee6
+- PI intake question set: https://linear.app/prince-minhas/document/client-intakepleadings-generator-810e091a4496
+- Work items: Linear project "[P0] Client Intake Portal", milestone **M1 (backend)**, issues PRI-7 to PRI-32
+- Frontend: `core-web-app` (static site on GitHub Pages) calls this API from the browser
+
+## Stack
+
+Kotlin · Micronaut · Gradle (Kotlin DSL) · REST/JSON · Postgres · Liquibase (SQL changesets) · jOOQ · JUnit 5 / Kotest · Testcontainers · Docker (plain JVM) · DigitalOcean App Platform (Canadian region).
+
+No gRPC to the browser. No GraalVM native image for P0.
+
+## Commands
+
+<!-- Fill in during PRI-7 -->
+- Build + lint + tests + OpenAPI: `./gradlew build`
+- Tests only: `./gradlew test`
+- Run API locally: `TODO`
+- Run worker locally: `TODO`
+- Apply migrations locally: `TODO`
+- Regenerate jOOQ classes: `TODO`
+
+## Working on a Linear ticket
+
+1. Read the ticket (e.g. PRI-17) in full. Its **Acceptance Criteria** define done. Its **Stack** line names the library to use.
+2. Check the tickets it is blocked by are merged. If not, stop and say so.
+3. Stay inside the ticket's scope. Aim for roughly ≤1,000 changed lines including tests. If it is clearly going over, propose a split instead of continuing.
+4. Every acceptance criterion needs a test. Name tests after the behaviour they check.
+5. Use the Linear branch name (e.g. `prince4161/pri-17-...`). The PR description lists each acceptance criterion with how it is met.
+6. If the ticket and the design disagree, or the ticket depends on an open decision (see below), do not pick silently. Flag it in the PR.
+
+## Rules that must always hold
+
+These cut across every ticket. Breaking one is a bug even if the ticket's tests pass.
+
+1. **No client data in logs, errors, metrics, or audit metadata.** Never log intake answers, narratives, names, emails, phone numbers, prompts, model responses, or draft text. Log IDs only.
+2. **Firm scoping on every query.** Every firm-side read or write filters by the signed-in user's `firm_id`. Another firm's resource returns 403.
+3. **Submission status changes only through the state machine** (PRI-18). Never write `submission.status` directly.
+4. **Gated endpoints go through the shared guard** (PRI-26): resolve, authorize, draft, certify, download. Check order: 401 → 403 → 409 `INVALID_STATE` → 409 `MATTER_DECLINED` → 422 `PRECONDITION_FAILED` → handler.
+5. **Audit events are written in the same transaction as the change they record.** `audit_log` is append-only; never update or delete it.
+6. **Background jobs are enqueued in the same transaction as the write that triggers them.** A failed AI call or scan must never lose or alter submitted data.
+7. **The conflict check only flags matches.** It never decides; a lawyer resolves each match. Soft-deleted conflict entries are never matched.
+8. **AI drafting rules:**
+   - The Anthropic API is called server-side only; the key never reaches the browser.
+   - Use only the client's facts. No invented facts, dates, amounts, or names; missing facts become bracketed placeholders and appear in `gaps`.
+   - No case citations. Statutes come only from the matter template.
+   - The Form 14A shell is deterministic code, never model output.
+   - Store the model, prompt version, and template version with every draft.
+   - The signature block stays blank. Drafts are labelled DRAFT until a lawyer certifies.
+9. **Lawyer-only actions** (resolve, authorize, certify) need the `lawyer` role, and the LSO number sent must match the one on the lawyer's profile.
+10. **No email or SMS sending** in P0.
+11. **Secrets come from the environment only.** Nothing secret in the repo, tests, or logs.
+12. **Data stays in Canada.** Don't add an external service that stores or processes client data without flagging data residency.
+13. **No AI-generated text is ever returned by public (`/public/*`) endpoints.**
+
+## API conventions
+
+- REST/JSON. JSON fields in camelCase. Enum values exactly as in the design (`conflict_review`, `review_needed`, `no-conflict`, …).
+- Error shape everywhere: `{ "error": { "code": "MACHINE_CODE", "message": "Human text" } }`.
+  - 401 unauthenticated · 403 other firm or wrong role · 404 not found · 409 `INVALID_STATE` / `MATTER_DECLINED` / conflicts · 422 validation or `PRECONDITION_FAILED` (with per-field errors when relevant) · 429 rate limited.
+- Async work returns 202 with the ID of the thing being created (draft, conflict re-run).
+- Lists use cursor pagination.
+- Every endpoint has OpenAPI annotations. The generated spec is the contract with `core-web-app`; don't break it without saying so in the PR.
+
+## Database conventions
+
+- Liquibase SQL changesets only. Never edit a changeset that has been merged; add a new one.
+- jOOQ classes are generated from the migrated schema. Don't hand-edit generated code.
+- UUID primary keys. `timestamptz` in UTC. `firm_id` on every firm-owned table (directly or via `submission`).
+- Use enums or check constraints for status fields, so the database rejects bad values.
+- Soft delete (`deleted_at`) for conflict entries. Authorizations, certifications, and audit events are never deleted.
+
+## Testing
+
+- Unit tests for pure logic (matching, Form 14A assembly, state machine, guard).
+- Integration tests with Testcontainers: Postgres, MinIO (storage), ClamAV (scanner).
+- Status and guard rules use table-driven tests that mirror the matrix below.
+- CI never calls the live Anthropic API. Use a mocked client. The eval suite (PRI-15) is the only thing that calls the real model, and it runs on demand or nightly.
+- CAPTCHA and the malware scanner have fakes for local and CI use; the CAPTCHA fake must refuse to run in production.
+- Tests that touch logging assert that no client data appears in the output.
+
+## Submission status
+
+`new` → `triage` (assign) → `conflict_review` (accept) → `authorized` → `drafted` → `certified`, or `declined`.
+A re-check that finds a new unresolved match moves `authorized` back to `conflict_review`.
+
+Conflict status: `pending`, `clear`, `review_needed`, `resolved`, `failed`.
+
+### Status-to-endpoint matrix (LLD §9.2)
+
+| Endpoint | conflict_review | authorized | drafted | certified | declined |
+| -- | -- | -- | -- | -- | -- |
+| POST /submissions/:id/conflicts/:matchId/resolve | ✅ | ❌ | ❌ | ❌ | ❌ |
+| POST /submissions/:id/authorize | ✅ | ❌ | ❌ | ❌ | ❌ |
+| POST /submissions/:id/draft | ❌ | ✅ | ✅ (new version) | ❌ | ❌ |
+| POST /drafts/:id/certify | ❌ | ❌ | ✅ | ❌ | ❌ |
+| GET /drafts/:id/download | ❌ | ❌ | ❌ | ✅ | ❌ |
+
+`new` and `triage` allow none of these. ❌ returns 409 `INVALID_STATE`.
+
+## Open decisions (don't settle silently)
+
+Flag these in the PR if a ticket runs into them:
+
+- Auth approach (managed provider vs. in-house) and the custom domain (cookies vs. bearer tokens) — PRI-13
+- Whether decline is allowed after authorization — PRI-18
+- HEIC uploads — PRI-23
+- Who can edit the conflict list — PRI-19
+- Rule 76 simplified-procedure default — PRI-10
+- PDF output in addition to DOCX — PRI-31
+- Retention period for declined submissions
+- Fuzzy matching beyond token overlap — PRI-9
+
+External blockers (build against fakes until resolved): Anthropic API key, CAPTCHA keys, Canadian hosting and object storage, counsel review of the PI template and Form 14A shell, final PI question set.
+
+## Ticket map (M1 backend)
+
+| Area | Tickets |
+| -- | -- |
+| Foundation | PRI-7 scaffold · PRI-8 schema · PRI-12 audit log · PRI-13 auth · PRI-14 job queue |
+| Intake | PRI-17 intake endpoint · PRI-22 CAPTCHA/rate limits · PRI-23 attachments · PRI-27 malware scan |
+| Triage and queue | PRI-18 state machine/triage · PRI-20 submission list/detail |
+| Conflicts | PRI-9 matching engine · PRI-19 conflict list · PRI-24 Excel import · PRI-25 check job/re-run |
+| Lawyer gates | PRI-26 guard · PRI-28 resolve/authorize |
+| Drafting | PRI-10 templates/Form 14A · PRI-11 Anthropic client · PRI-29 draft generation · PRI-15 evals |
+| Certify and download | PRI-30 certify · PRI-31 DOCX download |
+| Cross-cutting | PRI-21 observability · PRI-32 end-to-end tests · PRI-16 deployment |
