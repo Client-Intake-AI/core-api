@@ -16,13 +16,12 @@ No gRPC to the browser. No GraalVM native image for P0.
 
 ## Commands
 
-<!-- Fill in during PRI-7 -->
 - Build + lint + tests + OpenAPI: `./gradlew build`
 - Tests only: `./gradlew test`
-- Run API locally: `TODO`
-- Run worker locally: `TODO`
-- Apply migrations locally: `TODO`
-- Regenerate jOOQ classes: `TODO`
+- Run API locally: `docker compose up -d && set -a && . ./.env && set +a && ./gradlew run` (first time: `cp .env.example .env`)
+- Run worker locally: `docker compose up -d && set -a && . ./.env && set +a && ./gradlew runWorker` (first time: `cp .env.example .env`)
+- Apply migrations locally: Added in PRI-8
+- Regenerate jOOQ classes: Added in PRI-8
 
 ## Working on a Linear ticket
 
