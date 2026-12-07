@@ -5,6 +5,7 @@ import com.clientintake.coreapi.db.jooq.enums.ConflictResolution
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_RECORD
 import com.clientintake.coreapi.support.Fixtures
+import com.clientintake.coreapi.support.assertSqlState
 import com.clientintake.coreapi.support.connect
 import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.queryColumn
@@ -17,10 +18,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
-import java.sql.SQLException
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -377,16 +376,5 @@ class SchemaIntegrationTest {
 
     private fun execute(sql: String) {
         connection.createStatement().use { it.execute(sql) }
-    }
-
-    private fun assertSqlState(
-        expected: String,
-        block: () -> Unit,
-    ) {
-        val error = assertThrows<Exception>(block)
-        val sqlException =
-            generateSequence<Throwable>(error) { it.cause }.filterIsInstance<SQLException>().firstOrNull()
-                ?: throw AssertionError("Expected SQLState $expected but got $error", error)
-        assertEquals(expected, sqlException.sqlState, sqlException.message)
     }
 }

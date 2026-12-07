@@ -44,6 +44,10 @@ class MigrationsIntegrationTest {
             rollbackAll(connection)
             assertEquals(emptySet<String>(), appTables(connection))
             assertEquals(emptySet<String>(), enumTypes(connection))
+            assertEquals(
+                emptyList<Any?>(),
+                connection.queryColumn("SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace"),
+            )
 
             migrate(connection)
             assertEquals(p0Tables, appTables(connection))

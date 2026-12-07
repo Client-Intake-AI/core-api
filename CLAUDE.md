@@ -47,7 +47,7 @@ These cut across every ticket. Breaking one is a bug even if the ticket's tests 
 2. **Firm scoping on every query.** Every firm-side read or write filters by the signed-in user's `firm_id`. Another firm's resource returns 403.
 3. **Submission status changes only through the state machine** (PRI-18). Never write `submission.status` directly.
 4. **Gated endpoints go through the shared guard** (PRI-26): resolve, authorize, draft, certify, download. Check order: 401 → 403 → 409 `INVALID_STATE` → 409 `MATTER_DECLINED` → 422 `PRECONDITION_FAILED` → handler.
-5. **Audit events are written in the same transaction as the change they record.** `audit_log` is append-only; never update or delete it.
+5. **Audit events are written in the same transaction as the change they record.** `audit_log` is append-only; never update or delete it. Write events only through `AuditLog.record` (see "Audit log" below).
 6. **Background jobs are enqueued in the same transaction as the write that triggers them.** A failed AI call or scan must never lose or alter submitted data.
 7. **The conflict check only flags matches.** It never decides; a lawyer resolves each match. Soft-deleted conflict entries are never matched.
 8. **AI drafting rules:**
@@ -88,6 +88,16 @@ These cut across every ticket. Breaking one is a bug even if the ticket's tests 
 - UUID primary keys. `timestamptz` in UTC. `firm_id` on every firm-owned table (directly or via `submission`).
 - Use enums or check constraints for status fields, so the database rejects bad values.
 - Soft delete (`deleted_at`) for conflict entries. Authorizations, certifications, and audit events are never deleted.
+
+## Audit log
+
+`audit/AuditLog.kt` (PRI-12) is the only writer to `audit_log`.
+
+- Call `auditLog.record(tx, actor, action, entity, entityId, metadata)` with the `DSLContext` of the transaction making the change (`dsl.transaction { cfg -> val tx = DSL.using(cfg); ... }`). `AuditActor(firmId, userId)` takes `userId = null` for system actions (worker, public intake).
+- Actions are the `AuditAction` enum. The database also checks them (`audit_log_known_action`). To add an action, add the constant and a new changeset that drops and re-creates that constraint with the full list.
+- Metadata keys must be in `AUDIT_METADATA_KEYS`. Values must be UUIDs, integers, booleans, or jOOQ enums; strings are refused so client data can't get in. Add a key only if its value can never hold client data.
+- Triggers reject UPDATE, DELETE, and TRUNCATE on `audit_log` (SQLState `42501`), even for the table owner.
+- `auditLog.eventsFor(dsl, firmId, entity, entityId)` lists an entity's events, oldest first. It is internal: no endpoint exposes it yet.
 
 ## Testing
 
