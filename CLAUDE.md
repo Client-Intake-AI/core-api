@@ -99,7 +99,7 @@ Built in PRI-13 (`auth/`).
 
 - Secure by default (Micronaut Security). Only `/health`, `/ready`, and `/public/**` are anonymous, listed in `micronaut.security.intercept-url-map` in `application.properties`. Every firm-side controller is annotated `@Secured(SecurityRule.IS_AUTHENTICATED)`; never use `IS_ANONYMOUS` outside `/public`.
 - `BearerTokenAuthenticationFetcher` verifies the token through `TokenVerifier` (`FirebaseTokenVerifier` checks revocation and `email_verified`), then loads the active `app_user` (`firebase_uid` match, `disabled_at IS NULL`). Any failure is 401 `UNAUTHENTICATED`.
-- In a handler, declare a `user: CurrentUser` parameter (id, firmId, role, lsoNumber). Use `dsl.fetchFirmOwned(TABLE, TABLE.ID, TABLE.FIRM_ID, id, user)` to load a firm-owned row (404 missing, 403 other firm) and `user.requireLawyer()` for lawyer-only actions (`user.requireAnyRole(roles)` for other role limits). Comparing the submitted LSO number is the guard's job (PRI-26).
+- In a handler, declare a `user: CurrentUser` parameter (id, firmId, role, lsoNumber). Use `dsl.fetchFirmOwned(TABLE, TABLE.ID, TABLE.FIRM_ID, id, user)` to load a firm-owned row (404 missing, 403 other firm) and `user.requireLawyer()` for lawyer-only actions (`user.requireAnyRole(roles)` for other role limits). Gated endpoints compare the submitted LSO number through the guard (`Preconditions.lsoNumberMatches`, see "Gated endpoint guard").
 - Handlers that touch the database are `@ExecuteOn(TaskExecutors.BLOCKING)`. The `DSLContext` bean comes from `micronaut-jooq`.
 - Config: `FIREBASE_PROJECT_ID` and `FIREBASE_SERVICE_ACCOUNT` (base64 service account JSON). `FIREBASE_AUTH_EMULATOR_HOST` switches to the Auth emulator (`firebase-auth` in `compose.yaml`, built from `docker/firebase-auth-emulator`); the API accepts it only in the `dev` or `test` Micronaut environment, because the emulator accepts forged tokens.
 - Tests: Micronaut tests get `FakeTokenVerifier` (`Bearer valid-<uid>` is accepted; `expired`, `revoked`, anything else refused). Create users with `Fixtures.lawyer(firm, uid)` / `Fixtures.staff(firm, uid)`. `FirebaseEmulatorIntegrationTest` is the only test that runs the real Admin SDK, against the emulator.
@@ -233,6 +233,18 @@ Conflict status: `pending`, `clear`, `review_needed`, `resolved`, `failed`.
 | GET /drafts/:id/download | ❌ | ❌ | ❌ | ✅ | ❌ |
 
 `new` and `triage` allow none of these. ❌ returns 409 `INVALID_STATE`.
+
+### Gated endpoint guard
+
+`guard/GatedEndpointGuard.kt` and `guard/GatedEndpoint.kt` (PRI-26). Every gated endpoint (resolve, authorize, draft, certify, download) runs its handler through `guard.run(user, GatedEndpoint.X, id, preconditions) { ctx -> ... }`; never re-implement these checks in a controller.
+
+- `GatedEndpoint` holds the rules as data: `allowedStatuses` (the matrix above), `lawyerOnly` (resolve, authorize, certify), the stored-state `preconditions` from LLD §9.1, and `targetsDraft` (certify and download take a draft ID; the guard finds its submission). Change the matrix there, and in `GatedEndpointMatrixTest`.
+- `run` opens one transaction and locks the submission `FOR UPDATE` until it ends, then checks: lawyer role (403) → firm (404 missing, 403 other firm) → status (409 `INVALID_STATE`) → any current (non-superseded) match resolved as `decline` (409 `MATTER_DECLINED`) → preconditions (422 `PRECONDITION_FAILED`, all failures together as `fields`) → handler. 401 comes earlier, from Micronaut Security.
+- The handler gets a `GuardContext` (`tx`, `user`, the locked `submission` record, `draftId`). Write the change, the audit event, any status transition (state machine), and any job with `ctx.tx`, so they commit together or not at all. Return the response from the handler; don't open a second transaction.
+- Built-in preconditions (`Preconditions`): authorize needs `conflictCheckCompleted` (not `pending`/`failed`) and `allMatchesResolved` (current matches); draft needs `authorizationExists`; download needs `draftCertified` (the draft in the path). Body preconditions are the endpoint's: pass them as `preconditions`, e.g. `Preconditions.lsoNumberMatches(body.lsoNumber)` (required for authorize and certify; it compares with the profile), the resolution value for resolve, the two attestations for certify. Field errors name the field, never echo the value.
+- Body shape errors (missing JSON, wrong types) stay 400/422 `VALIDATION_FAILED` from binding and bean validation, before the guard runs. Content rules that the LLD lists as preconditions go through the guard as 422 `PRECONDITION_FAILED`.
+- Why the lock matters: a handler that inserts a row referencing the submission (FK key-share lock) and then transitions it would deadlock with a concurrent request without it. With it, the second request waits and then sees the first one's result (usually 409). The conflict check job locks the same row, so it serializes with gated requests too. A gated handler must not lock the firm row (the job's order is firm, then submission).
+- Tests: `GatedEndpointGuardIntegrationTest` drives the guard over HTTP through the test-only `GatedTestEndpoints` (`POST /test/gated/{endpoint}/{id}`). Real endpoints test their own handler and body preconditions; the guard's checks are already covered.
 
 ## Open decisions (don't settle silently)
 
