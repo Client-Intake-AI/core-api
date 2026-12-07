@@ -2,6 +2,7 @@ package com.clientintake.coreapi.submission
 
 import com.clientintake.coreapi.auth.CurrentUser
 import com.clientintake.coreapi.auth.fetchFirmOwned
+import com.clientintake.coreapi.conflicts.recheckNeeded
 import com.clientintake.coreapi.db.jooq.enums.ConflictStatus
 import com.clientintake.coreapi.db.jooq.enums.MatterType
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
@@ -11,6 +12,7 @@ import com.clientintake.coreapi.db.jooq.tables.references.CERTIFICATION
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_RECORD
 import com.clientintake.coreapi.db.jooq.tables.references.DRAFT
+import com.clientintake.coreapi.db.jooq.tables.references.FIRM
 import com.clientintake.coreapi.db.jooq.tables.references.LAWYER_AUTHORIZATION
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
 import com.clientintake.coreapi.error.ApiException
@@ -139,6 +141,7 @@ class SubmissionQueries(
         query: SubmissionListQuery,
     ): SubmissionPage {
         val rows = listQuery(dsl, user.firmId, query).fetch()
+        val listUpdatedAt = conflictListUpdatedAt(user.firmId)
         val items =
             rows.take(query.limit).map { r ->
                 SubmissionSummary(
@@ -149,6 +152,7 @@ class SubmissionQueries(
                     status = r[SUBMISSION.STATUS]!!.literal,
                     conflictStatus = r[SUBMISSION.CONFLICT_STATUS]!!.literal,
                     conflictCheckedAt = r[SUBMISSION.CONFLICT_CHECKED_AT],
+                    recheckNeeded = recheckNeeded(r[SUBMISSION.CONFLICT_STATUS]!!, r[SUBMISSION.CONFLICT_CHECKED_AT], listUpdatedAt),
                     assignedTo = r[SUBMISSION.ASSIGNED_TO],
                     assigneeName = r[APP_USER.NAME],
                     createdAt = r[SUBMISSION.CREATED_AT]!!,
@@ -180,6 +184,7 @@ class SubmissionQueries(
             status = s.status!!.literal,
             conflictStatus = s.conflictStatus!!.literal,
             conflictCheckedAt = s.conflictCheckedAt,
+            recheckNeeded = recheckNeeded(s.conflictStatus!!, s.conflictCheckedAt, conflictListUpdatedAt(user.firmId)),
             assignedTo = s.assignedTo,
             assigneeName = assigneeName,
             declineReason = s.declineReason?.literal,
@@ -194,6 +199,13 @@ class SubmissionQueries(
             drafts = drafts(id),
         )
     }
+
+    private fun conflictListUpdatedAt(firmId: UUID) =
+        dsl
+            .select(FIRM.CONFLICT_LIST_UPDATED_AT)
+            .from(FIRM)
+            .where(FIRM.ID.eq(firmId))
+            .fetchOne(FIRM.CONFLICT_LIST_UPDATED_AT)
 
     // Storage keys are never selected: files are reached only through signed URLs (PRI-23).
     private fun attachments(

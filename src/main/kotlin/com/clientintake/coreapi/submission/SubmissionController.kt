@@ -34,6 +34,8 @@ data class SubmissionSummary(
     val status: String,
     val conflictStatus: String,
     val conflictCheckedAt: OffsetDateTime?,
+    /** True when the conflict list changed after the last completed conflict check: re-run it. */
+    val recheckNeeded: Boolean,
     val assignedTo: UUID?,
     val assigneeName: String?,
     val createdAt: OffsetDateTime,
@@ -127,6 +129,8 @@ data class SubmissionDetail(
     val status: String,
     val conflictStatus: String,
     val conflictCheckedAt: OffsetDateTime?,
+    /** True when the conflict list changed after the last completed conflict check: re-run it. */
+    val recheckNeeded: Boolean,
     val assignedTo: UUID?,
     val assigneeName: String?,
     /** Set only when `status` is `declined`. */

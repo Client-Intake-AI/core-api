@@ -55,6 +55,7 @@ val AUDIT_METADATA_KEYS: Set<String> =
     setOf(
         "submissionId",
         "matchId",
+        "matchIds",
         "recordId",
         "importId",
         "draftId",

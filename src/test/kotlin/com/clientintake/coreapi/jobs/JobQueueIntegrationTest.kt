@@ -78,11 +78,14 @@ class JobQueueIntegrationTest {
 
     private fun handler(
         type: String,
+        onFailed: (Job) -> Unit = {},
         block: (Job) -> Unit,
     ) = object : JobHandler {
         override val type = type
 
         override fun handle(job: Job) = block(job)
+
+        override fun onFailed(job: Job) = onFailed(job)
     }
 
     private fun startWorker(
@@ -305,6 +308,96 @@ class JobQueueIntegrationTest {
     }
 
     @Test
+    fun `onFailed runs once, after the last attempt fails, and not on retries`() {
+        val type = uniqueType()
+        val attempts = AtomicInteger()
+        val failed = Collections.synchronizedList(mutableListOf<Job>())
+        val id = enqueue(type, maxAttempts = 3)
+
+        startWorker(
+            handler(type, onFailed = { failed += it }) {
+                attempts.incrementAndGet()
+                throw JobFailedException("ALWAYS")
+            },
+        )
+
+        awaitStatus(id, JobStatus.FAILED)
+        awaitCondition { failed.isNotEmpty() }
+        Thread.sleep(200)
+        assertEquals(3, attempts.get())
+        assertEquals(listOf(id to 3), failed.map { it.id to it.attempt })
+    }
+
+    @Test
+    fun `onFailed doesn't run for a job that fails and then succeeds`() {
+        val type = uniqueType()
+        val attempts = AtomicInteger()
+        val failed = AtomicBoolean(false)
+        val id = enqueue(type, maxAttempts = 3)
+
+        startWorker(
+            handler(type, onFailed = { failed.set(true) }) {
+                if (attempts.incrementAndGet() ==
+                    1
+                ) {
+                    throw JobFailedException("ONCE")
+                }
+            },
+        )
+
+        awaitStatus(id, JobStatus.SUCCEEDED)
+        assertFalse(failed.get())
+    }
+
+    @Test
+    fun `onFailed runs for a job whose worker crashed on its last attempt`() {
+        val type = uniqueType()
+        val failed = Collections.synchronizedList(mutableListOf<UUID>())
+        val id = insertAbandonedJob(type, attempts = 3, maxAttempts = 3)
+
+        startWorker(handler(type, onFailed = { failed += it.id }) {})
+
+        awaitStatus(id, JobStatus.FAILED)
+        awaitCondition { failed.isNotEmpty() }
+        assertEquals(listOf(id), failed)
+    }
+
+    @Test
+    fun `an exception from onFailed is logged by class only and leaves the job failed`() {
+        val root = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        root.addAppender(appender)
+        try {
+            val type = uniqueType()
+            val id = enqueue(type, maxAttempts = 1)
+
+            startWorker(
+                handler(type, onFailed = { throw IllegalStateException("Jane Client") }) { throw JobFailedException("ALWAYS") },
+            )
+
+            assertEquals("ALWAYS", awaitStatus(id, JobStatus.FAILED).errorCode)
+            awaitCondition { appender.list.any { it.formattedMessage.contains("onFailed threw") } }
+            assertFalse(appender.list.any { it.formattedMessage.contains("Jane") })
+        } finally {
+            root.detachAppender(appender)
+        }
+    }
+
+    @Test
+    fun `activeJob finds the pending or running job of a type for an entity, and none once it finished`() {
+        val type = uniqueType()
+        val entityId = UUID.randomUUID()
+        val id = enqueue(type, entityId)
+        assertEquals(id, queue.activeJob(dsl, type, entityId))
+        assertNull(queue.activeJob(dsl, uniqueType(), entityId))
+
+        startWorker(handler(type) {})
+
+        awaitStatus(id, JobStatus.SUCCEEDED)
+        assertNull(queue.activeJob(dsl, type, entityId))
+    }
+
+    @Test
     fun `a duplicate enqueue for the same type and entity while one is pending or running is a no-op`() {
         val type = uniqueType()
         val entityId = UUID.randomUUID()
@@ -409,6 +502,14 @@ class JobQueueIntegrationTest {
             dsl.execute(
                 "INSERT INTO job (type, entity_id, max_attempts, error_code) VALUES ('x', gen_random_uuid(), 1, 'jane@example.com')",
             )
+        }
+    }
+
+    private fun awaitCondition(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+        while (!condition()) {
+            if (System.nanoTime() > deadline) throw AssertionError("Condition not met in time")
+            Thread.sleep(20)
         }
     }
 
