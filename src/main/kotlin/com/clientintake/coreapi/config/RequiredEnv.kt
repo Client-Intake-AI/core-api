@@ -2,13 +2,14 @@ package com.clientintake.coreapi.config
 
 import kotlin.system.exitProcess
 
-private val DATABASE_ENV = listOf("DATABASE_URL", "DATABASE_USER", "DATABASE_PASSWORD")
+/** Env vars the database commands (migrate, seed) need. */
+val DATABASE_REQUIRED_ENV = listOf("DATABASE_URL", "DATABASE_USER", "DATABASE_PASSWORD")
 
 /** Env vars the API needs. Keep `.env.example` in sync (a test checks it). */
-val API_REQUIRED_ENV = DATABASE_ENV + "CORS_ALLOWED_ORIGINS"
+val API_REQUIRED_ENV = DATABASE_REQUIRED_ENV + "CORS_ALLOWED_ORIGINS"
 
 /** Env vars the worker needs. */
-val WORKER_REQUIRED_ENV = DATABASE_ENV
+val WORKER_REQUIRED_ENV = DATABASE_REQUIRED_ENV
 
 fun missingEnv(
     required: List<String>,
