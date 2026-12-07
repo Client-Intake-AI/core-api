@@ -9,11 +9,13 @@ import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.enums.UserRole
 import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
 import com.clientintake.coreapi.db.jooq.tables.references.ATTACHMENT
+import com.clientintake.coreapi.db.jooq.tables.references.CERTIFICATION
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_IMPORT
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_RECORD
 import com.clientintake.coreapi.db.jooq.tables.references.DRAFT
 import com.clientintake.coreapi.db.jooq.tables.references.FIRM
+import com.clientintake.coreapi.db.jooq.tables.references.LAWYER_AUTHORIZATION
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
 import org.jooq.DSLContext
 import org.jooq.JSONB
@@ -79,10 +81,14 @@ class Fixtures(
             .fetchSingle()
             .value1()!!
 
-    fun attachment(firmId: UUID): UUID =
+    fun attachment(
+        firmId: UUID,
+        submissionId: UUID? = null,
+    ): UUID =
         dsl
             .insertInto(ATTACHMENT)
             .set(ATTACHMENT.FIRM_ID, firmId)
+            .set(ATTACHMENT.SUBMISSION_ID, submissionId)
             .set(ATTACHMENT.STORAGE_KEY, UUID.randomUUID().toString())
             .set(ATTACHMENT.FILENAME, "report.pdf")
             .set(ATTACHMENT.MIME, "application/pdf")
@@ -147,6 +153,34 @@ class Fixtures(
             .set(DRAFT.SUBMISSION_ID, submissionId)
             .set(DRAFT.VERSION, version)
             .returningResult(DRAFT.ID)
+            .fetchSingle()
+            .value1()!!
+
+    fun authorization(
+        submissionId: UUID,
+        lawyerId: UUID,
+    ): UUID =
+        dsl
+            .insertInto(LAWYER_AUTHORIZATION)
+            .set(LAWYER_AUTHORIZATION.SUBMISSION_ID, submissionId)
+            .set(LAWYER_AUTHORIZATION.LAWYER_ID, lawyerId)
+            .set(LAWYER_AUTHORIZATION.LSO_NUMBER, "12345A")
+            .returningResult(LAWYER_AUTHORIZATION.ID)
+            .fetchSingle()
+            .value1()!!
+
+    fun certification(
+        draftId: UUID,
+        lawyerId: UUID,
+    ): UUID =
+        dsl
+            .insertInto(CERTIFICATION)
+            .set(CERTIFICATION.DRAFT_ID, draftId)
+            .set(CERTIFICATION.LAWYER_ID, lawyerId)
+            .set(CERTIFICATION.LSO_NUMBER, "12345A")
+            .set(CERTIFICATION.FACTS_VERIFIED, true)
+            .set(CERTIFICATION.LAW_CONFIRMED, true)
+            .returningResult(CERTIFICATION.ID)
             .fetchSingle()
             .value1()!!
 }

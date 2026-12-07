@@ -1,0 +1,214 @@
+package com.clientintake.coreapi.submission
+
+import com.clientintake.coreapi.auth.CurrentUser
+import com.clientintake.coreapi.error.ErrorResponse
+import com.fasterxml.jackson.annotation.JsonInclude
+import io.micronaut.http.annotation.Controller
+import io.micronaut.http.annotation.Get
+import io.micronaut.http.annotation.PathVariable
+import io.micronaut.http.annotation.QueryValue
+import io.micronaut.json.tree.JsonNode
+import io.micronaut.scheduling.TaskExecutors
+import io.micronaut.scheduling.annotation.ExecuteOn
+import io.micronaut.security.annotation.Secured
+import io.micronaut.security.rules.SecurityRule
+import io.micronaut.serde.annotation.Serdeable
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
+import io.swagger.v3.oas.annotations.security.SecurityRequirement
+import io.swagger.v3.oas.annotations.tags.Tag
+import java.time.OffsetDateTime
+import java.util.UUID
+
+/** A queue row. Never carries answers or other intake content. Null fields are omitted. */
+@Serdeable
+data class SubmissionSummary(
+    val id: UUID,
+    /** The reference the client was given at intake (the submission ID). */
+    val reference: UUID,
+    val clientName: String,
+    val matterType: String,
+    val status: String,
+    val conflictStatus: String,
+    val conflictCheckedAt: OffsetDateTime?,
+    val assignedTo: UUID?,
+    val assigneeName: String?,
+    val createdAt: OffsetDateTime,
+)
+
+// Serde's default inclusion (NON_EMPTY) would drop empty lists; keep them, drop only nulls.
+@Serdeable
+@JsonInclude(JsonInclude.Include.NON_NULL)
+data class SubmissionPage(
+    /** Newest first. */
+    val items: List<SubmissionSummary>,
+    /** Pass as `cursor` for the next page. Omitted on the last page. */
+    val nextCursor: String?,
+)
+
+@Serdeable
+data class ClientInfo(
+    val name: String,
+    val email: String,
+    val phone: String?,
+)
+
+/** Attachment metadata. Storage keys and URLs are never returned here. */
+@Serdeable
+data class AttachmentSummary(
+    val id: UUID,
+    val filename: String,
+    val mime: String,
+    val size: Long,
+    /** `pending`, `clean`, `infected`, or `failed`. Only `clean` files can be opened. */
+    val scanStatus: String,
+    val createdAt: OffsetDateTime,
+)
+
+@Serdeable
+data class ConflictRecordSummary(
+    val id: UUID,
+    val name: String,
+    val relationship: String,
+    val fileNumber: String?,
+)
+
+@Serdeable
+data class ConflictMatchSummary(
+    val id: UUID,
+    /** The name from the intake that matched. */
+    val enteredName: String,
+    val matchedOn: String,
+    /** `exact` or `possible`. */
+    val risk: String,
+    /** The conflict list entry it matched (it may since have been deleted from the list). */
+    val record: ConflictRecordSummary,
+    /** `no-conflict`, `consent`, or `decline`. Omitted until a lawyer resolves the match. */
+    val resolution: String?,
+    val resolvedBy: UUID?,
+    val resolvedAt: OffsetDateTime?,
+    /** Set when a later conflict check no longer found this match. Current matches omit it. */
+    val supersededAt: OffsetDateTime?,
+    val createdAt: OffsetDateTime,
+)
+
+@Serdeable
+data class AuthorizationSummary(
+    val id: UUID,
+    val lawyerId: UUID,
+    val lawyerName: String,
+    val lsoNumber: String,
+    val createdAt: OffsetDateTime,
+)
+
+/** Draft metadata. The draft text is not part of the submission detail. */
+@Serdeable
+data class DraftSummary(
+    val id: UUID,
+    val version: Int,
+    /** `queued`, `running`, `completed`, or `failed`. */
+    val status: String,
+    /** Set when `status` is `failed`. */
+    val errorCode: String?,
+    val createdAt: OffsetDateTime,
+    /** Set once a lawyer certifies this version. */
+    val certifiedAt: OffsetDateTime?,
+)
+
+@Serdeable
+@JsonInclude(JsonInclude.Include.NON_NULL)
+data class SubmissionDetail(
+    val id: UUID,
+    val reference: UUID,
+    val matterType: String,
+    val status: String,
+    val conflictStatus: String,
+    val conflictCheckedAt: OffsetDateTime?,
+    val assignedTo: UUID?,
+    val assigneeName: String?,
+    /** Set only when `status` is `declined`. */
+    val declineReason: String?,
+    val createdAt: OffsetDateTime,
+    val client: ClientInfo,
+    @field:Schema(type = "object", description = "Intake answers as submitted, keyed by the matter type's question set.")
+    val answers: JsonNode,
+    val answersSchemaVersion: String,
+    val disclaimerAcknowledgedAt: OffsetDateTime,
+    /** Oldest first. */
+    val attachments: List<AttachmentSummary>,
+    /** Oldest first, including superseded matches. */
+    val conflictMatches: List<ConflictMatchSummary>,
+    /** The latest lawyer authorization. Omitted when there is none. */
+    val authorization: AuthorizationSummary?,
+    /** Newest version first. */
+    val drafts: List<DraftSummary>,
+)
+
+/** The firm portal's submission queue and detail view (LLD F4, F6, §9). Any signed-in firm user. */
+@Controller("/submissions")
+@Tag(name = "submissions")
+@Secured(SecurityRule.IS_AUTHENTICATED)
+@SecurityRequirement(name = "firebase")
+@ApiResponse(
+    responseCode = "401",
+    description = "Missing or invalid token",
+    content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+)
+open class SubmissionController(
+    private val queries: SubmissionQueries,
+) {
+    @Get
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    @Operation(
+        operationId = "listSubmissions",
+        summary = "List the firm's submissions, newest first, with cursor pagination and optional filters.",
+    )
+    @ApiResponse(responseCode = "200", description = "A page of submissions")
+    @ApiResponse(
+        responseCode = "422",
+        description = "`VALIDATION_FAILED`: a filter, `limit`, or `cursor` has an invalid value (an error per parameter)",
+        content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+    )
+    open fun list(
+        @Parameter(
+            schema = Schema(allowableValues = ["new", "triage", "conflict_review", "authorized", "drafted", "certified", "declined"]),
+        )
+        @QueryValue status: String?,
+        @Parameter(schema = Schema(allowableValues = ["pending", "clear", "review_needed", "resolved", "failed"]))
+        @QueryValue conflictStatus: String?,
+        @Parameter(schema = Schema(format = "uuid"), description = "Only submissions assigned to this user")
+        @QueryValue assignedTo: String?,
+        @Parameter(schema = Schema(allowableValues = ["pi_motor_vehicle", "pi_slip_and_fall"]))
+        @QueryValue matterType: String?,
+        @Parameter(schema = Schema(type = "integer", minimum = "1", maximum = "$MAX_PAGE_SIZE", defaultValue = "$DEFAULT_PAGE_SIZE"))
+        @QueryValue limit: String?,
+        @Parameter(description = "The `nextCursor` of the previous page")
+        @QueryValue cursor: String?,
+        user: CurrentUser,
+    ): SubmissionPage = queries.list(user, SubmissionListQuery.parse(status, conflictStatus, assignedTo, matterType, limit, cursor))
+
+    @Get("/{id}")
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    @Operation(
+        operationId = "getSubmission",
+        summary = "Get a submission: client info, answers, attachments, conflict matches, authorization, and drafts.",
+    )
+    @ApiResponse(responseCode = "200", description = "The submission")
+    @ApiResponse(
+        responseCode = "403",
+        description = "The submission belongs to another firm",
+        content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+    )
+    @ApiResponse(
+        responseCode = "404",
+        description = "No such submission",
+        content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+    )
+    open fun detail(
+        @PathVariable id: UUID,
+        user: CurrentUser,
+    ): SubmissionDetail = queries.detail(user, id)
+}
