@@ -25,14 +25,19 @@ dependencies {
     ksp("io.micronaut.serde:micronaut-serde-processor")
     ksp("io.micronaut.validation:micronaut-validation-processor")
     implementation("io.micronaut.kotlin:micronaut-kotlin-runtime")
+    implementation("io.micronaut.reactor:micronaut-reactor")
+    implementation("io.micronaut.security:micronaut-security")
     implementation("io.micronaut.serde:micronaut-serde-jackson")
     implementation("io.micronaut.sql:micronaut-jdbc-hikari")
+    implementation("io.micronaut.sql:micronaut-jooq")
     implementation("org.jooq:jooq")
+    implementation("com.google.firebase:firebase-admin:9.9.0")
     implementation("org.liquibase:liquibase-core")
     implementation("io.micronaut.validation:micronaut-validation")
     implementation("jakarta.validation:jakarta.validation-api")
     implementation("org.jetbrains.kotlin:kotlin-reflect:$kotlinVersion")
     implementation("org.jetbrains.kotlin:kotlin-stdlib:$kotlinVersion")
+    ksp("io.micronaut.security:micronaut-security-annotations")
     compileOnly("io.micronaut.openapi:micronaut-openapi-annotations")
     runtimeOnly("ch.qos.logback:logback-classic")
     runtimeOnly("org.postgresql:postgresql")
@@ -104,6 +109,14 @@ tasks.register<JavaExec>("seed") {
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass = "com.clientintake.coreapi.db.SeedCommandKt"
     outputs.upToDateWhen { false } // Acts on the database, not on files: always run.
+}
+
+tasks.register<JavaExec>("provisionUser") {
+    group = "application"
+    description = "Creates or disables a firm user (Firebase + app_user). Run with no args for usage."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "com.clientintake.coreapi.auth.provisioning.ProvisionUserCommandKt"
+    outputs.upToDateWhen { false }
 }
 
 // jOOQ classes are generated from a Testcontainers Postgres migrated by Liquibase (needs Docker).

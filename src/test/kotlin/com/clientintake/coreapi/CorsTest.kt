@@ -60,4 +60,15 @@ class CorsTest {
         assertEquals(FORBIDDEN_BODY, response.body)
         assertNull(response.headers[HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN])
     }
+
+    @Test
+    fun `preflight allows the Authorization header from the configured origin`() {
+        val response =
+            client.send(
+                preflight("https://allowed.example").header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Authorization"),
+            )
+
+        assertEquals(200, response.status)
+        assertEquals("Authorization", response.headers[HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS])
+    }
 }
