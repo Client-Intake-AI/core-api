@@ -16,6 +16,8 @@ No gRPC to the browser. No GraalVM native image for P0.
 
 JDK 25 is required: the Micronaut 5 Gradle plugin won't run on older JDKs. Local builds, CI, and the Docker base image (`eclipse-temurin:25-jre`) all use it.
 
+**Auth:** Firebase Authentication. The browser signs in with the Firebase JS SDK and sends the ID token as `Authorization: Bearer <token>`. core-api verifies it with the Firebase Admin SDK and maps the `uid` to a local `app_user` row. Firm, role, and LSO number live in core-api's database, not in Firebase claims. Reference for the Firebase setup: https://github.com/PrinceMinhas/swift-page-backend (a Node/Express app; port the pattern, don't copy the code; details in PRI-13).
+
 ## Commands
 
 - Build + lint + tests + OpenAPI: `./gradlew build`
@@ -119,7 +121,6 @@ Conflict status: `pending`, `clear`, `review_needed`, `resolved`, `failed`.
 
 Flag these in the PR if a ticket runs into them:
 
-- Auth approach (managed provider vs. in-house) and the custom domain (cookies vs. bearer tokens) — PRI-13
 - Whether decline is allowed after authorization — PRI-18
 - HEIC uploads — PRI-23
 - Who can edit the conflict list — PRI-19
