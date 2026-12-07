@@ -24,6 +24,23 @@ class AuditMetadataTest {
         assertDoesNotThrow { validateAuditMetadata(emptyMap()) }
     }
 
+    private enum class Field(
+        override val auditName: String,
+    ) : AuditName {
+        NAME("name"),
+    }
+
+    @Test
+    fun `lists of code-defined names are accepted`() {
+        assertDoesNotThrow { validateAuditMetadata(mapOf("changedFields" to listOf(Field.NAME))) }
+        assertDoesNotThrow { validateAuditMetadata(mapOf("changedFields" to emptyList<Field>())) }
+    }
+
+    @Test
+    fun `lists of free text are rejected`() {
+        assertThrows<IllegalArgumentException> { validateAuditMetadata(mapOf("changedFields" to listOf("Jane Client"))) }
+    }
+
     @Test
     fun `metadata keys outside the allowlist are rejected`() {
         val error =
