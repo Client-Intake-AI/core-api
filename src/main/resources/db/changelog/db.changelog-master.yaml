@@ -1,0 +1,4 @@
+# Liquibase entry point. Add new SQL changelog files at the end; never edit a merged changeset.
+databaseChangeLog:
+  - include:
+      file: db/changelog/0001-p0-schema.sql

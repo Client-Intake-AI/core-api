@@ -1,0 +1,129 @@
+package com.clientintake.coreapi.support
+
+import com.clientintake.coreapi.db.jooq.enums.ConflictMatchedOn
+import com.clientintake.coreapi.db.jooq.enums.ConflictRelationship
+import com.clientintake.coreapi.db.jooq.enums.ConflictRisk
+import com.clientintake.coreapi.db.jooq.enums.MatterType
+import com.clientintake.coreapi.db.jooq.enums.UserRole
+import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
+import com.clientintake.coreapi.db.jooq.tables.references.ATTACHMENT
+import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_IMPORT
+import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
+import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_RECORD
+import com.clientintake.coreapi.db.jooq.tables.references.DRAFT
+import com.clientintake.coreapi.db.jooq.tables.references.FIRM
+import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
+import org.jooq.DSLContext
+import org.jooq.JSONB
+import java.time.OffsetDateTime
+import java.util.UUID
+
+/** Inserts minimal valid rows. Synthetic data only. Each call to [firm] starts an isolated tenant. */
+class Fixtures(
+    private val dsl: DSLContext,
+) {
+    fun firm(): UUID =
+        dsl
+            .insertInto(FIRM)
+            .set(FIRM.NAME, "Test Firm")
+            .returningResult(FIRM.ID)
+            .fetchSingle()
+            .value1()!!
+
+    fun lawyer(firmId: UUID): UUID =
+        dsl
+            .insertInto(APP_USER)
+            .set(APP_USER.FIRM_ID, firmId)
+            .set(APP_USER.NAME, "Test Lawyer")
+            .set(APP_USER.EMAIL, "${UUID.randomUUID()}@example.test")
+            .set(APP_USER.ROLE, UserRole.LAWYER)
+            .set(APP_USER.LSO_NUMBER, "12345A")
+            .returningResult(APP_USER.ID)
+            .fetchSingle()
+            .value1()!!
+
+    fun submission(firmId: UUID): UUID =
+        dsl
+            .insertInto(SUBMISSION)
+            .set(SUBMISSION.FIRM_ID, firmId)
+            .set(SUBMISSION.MATTER_TYPE, MatterType.PI_MOTOR_VEHICLE)
+            .set(SUBMISSION.CLIENT_NAME, "Test Client")
+            .set(SUBMISSION.CLIENT_EMAIL, "client@example.test")
+            .set(SUBMISSION.ANSWERS, JSONB.valueOf("{}"))
+            .set(SUBMISSION.ANSWERS_SCHEMA_VERSION, "1")
+            .set(SUBMISSION.DISCLAIMER_ACKNOWLEDGED_AT, OffsetDateTime.now())
+            .returningResult(SUBMISSION.ID)
+            .fetchSingle()
+            .value1()!!
+
+    fun attachment(firmId: UUID): UUID =
+        dsl
+            .insertInto(ATTACHMENT)
+            .set(ATTACHMENT.FIRM_ID, firmId)
+            .set(ATTACHMENT.STORAGE_KEY, UUID.randomUUID().toString())
+            .set(ATTACHMENT.FILENAME, "report.pdf")
+            .set(ATTACHMENT.MIME, "application/pdf")
+            .set(ATTACHMENT.SIZE, 1024L)
+            .returningResult(ATTACHMENT.ID)
+            .fetchSingle()
+            .value1()!!
+
+    fun conflictImport(
+        firmId: UUID,
+        userId: UUID,
+    ): UUID =
+        dsl
+            .insertInto(CONFLICT_IMPORT)
+            .set(CONFLICT_IMPORT.FIRM_ID, firmId)
+            .set(CONFLICT_IMPORT.UPLOADED_BY, userId)
+            .set(CONFLICT_IMPORT.FILENAME, "conflicts.xlsx")
+            .returningResult(CONFLICT_IMPORT.ID)
+            .fetchSingle()
+            .value1()!!
+
+    fun conflictRecord(
+        firmId: UUID,
+        userId: UUID,
+        normalizedName: String = "jane doe",
+        relationship: ConflictRelationship = ConflictRelationship.FORMER_CLIENT,
+        fileNumber: String? = "F-1",
+    ): UUID =
+        dsl
+            .insertInto(CONFLICT_RECORD)
+            .set(CONFLICT_RECORD.FIRM_ID, firmId)
+            .set(CONFLICT_RECORD.NAME, "Jane Doe")
+            .set(CONFLICT_RECORD.NORMALIZED_NAME, normalizedName)
+            .set(CONFLICT_RECORD.RELATIONSHIP, relationship)
+            .set(CONFLICT_RECORD.FILE_NUMBER, fileNumber)
+            .set(CONFLICT_RECORD.CREATED_BY, userId)
+            .returningResult(CONFLICT_RECORD.ID)
+            .fetchSingle()
+            .value1()!!
+
+    fun conflictMatch(
+        submissionId: UUID,
+        recordId: UUID,
+    ): UUID =
+        dsl
+            .insertInto(CONFLICT_MATCH)
+            .set(CONFLICT_MATCH.SUBMISSION_ID, submissionId)
+            .set(CONFLICT_MATCH.RECORD_ID, recordId)
+            .set(CONFLICT_MATCH.ENTERED_NAME, "Jane Doe")
+            .set(CONFLICT_MATCH.MATCHED_ON, ConflictMatchedOn.NAME)
+            .set(CONFLICT_MATCH.RISK, ConflictRisk.EXACT)
+            .returningResult(CONFLICT_MATCH.ID)
+            .fetchSingle()
+            .value1()!!
+
+    fun draft(
+        submissionId: UUID,
+        version: Int = 1,
+    ): UUID =
+        dsl
+            .insertInto(DRAFT)
+            .set(DRAFT.SUBMISSION_ID, submissionId)
+            .set(DRAFT.VERSION, version)
+            .returningResult(DRAFT.ID)
+            .fetchSingle()
+            .value1()!!
+}

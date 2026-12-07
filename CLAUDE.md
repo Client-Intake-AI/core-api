@@ -22,8 +22,11 @@ JDK 25 is required: the Micronaut 5 Gradle plugin won't run on older JDKs. Local
 - Tests only: `./gradlew test`
 - Run API locally: `docker compose up -d && set -a && . ./.env && set +a && ./gradlew run` (first time: `cp .env.example .env`)
 - Run worker locally: `docker compose up -d && set -a && . ./.env && set +a && ./gradlew runWorker` (first time: `cp .env.example .env`)
-- Apply migrations locally: Added in PRI-8
-- Regenerate jOOQ classes: Added in PRI-8
+- Apply migrations locally: `docker compose up -d && set -a && . ./.env && set +a && ./gradlew migrate`
+- Seed the P0 firm (idempotent, run after migrate): `./gradlew seed --args="<firm name>"` (same env as migrate)
+- Regenerate jOOQ classes: `./gradlew generateJooq`. Runs automatically before compiling, whenever the changelog changes.
+
+Docker is needed to compile, not just for integration tests: jOOQ codegen starts a Testcontainers Postgres.
 
 ## Working on a Linear ticket
 
@@ -70,7 +73,16 @@ These cut across every ticket. Breaking one is a bug even if the ticket's tests 
 ## Database conventions
 
 - Liquibase SQL changesets only. Never edit a changeset that has been merged; add a new one.
-- jOOQ classes are generated from the migrated schema. Don't hand-edit generated code.
+  - Changelogs live in `src/main/resources/db/changelog/`. Add a new numbered `.sql` file (e.g. `0002-job-queue.sql`) and include it at the end of `db.changelog-master.yaml`.
+  - Every changeset has a `--rollback`. `MigrationsIntegrationTest` applies, rolls back to empty, and re-applies, so a missing rollback fails CI.
+  - New tables, columns, enums, or foreign keys must also be added to the expectations in `SchemaIntegrationTest`.
+- jOOQ classes are generated from the migrated schema into `build/generated-src/jooq` (package `com.clientintake.coreapi.db.jooq`). Don't hand-edit generated code. Table references are in `...db.jooq.tables.references` (e.g. `SUBMISSION`).
+- Postgres enum types back status fields. jOOQ enum constants are UPPER_SNAKE_CASE (`ConflictResolution.NO_CONFLICT` is stored as `no-conflict`). To add a value, write a new changeset with `ALTER TYPE ... ADD VALUE`.
+- Table names avoid Postgres reserved words. The LLD's `user` is `app_user`, and its `authorization` is `lawyer_authorization`.
+- Foreign keys never cascade (`ON DELETE` is always NO ACTION). Deleting a referenced row fails, so audit, authorization, and certification rows can't disappear as a side effect.
+- Postgres 15+ is required, because the conflict record key uses `NULLS NOT DISTINCT`. Local, tests, and codegen use `postgres:17-alpine`.
+- The single P0 firm has a fixed id, `P0_FIRM_ID` in `db/SeedCommand.kt`. Code that needs "the firm" before multi-tenancy (e.g. public intake) uses it.
+- Liquibase usage analytics are switched off (`runLiquibase` in `db/Migrations.kt`). Run Liquibase only through that function.
 - UUID primary keys. `timestamptz` in UTC. `firm_id` on every firm-owned table (directly or via `submission`).
 - Use enums or check constraints for status fields, so the database rejects bad values.
 - Soft delete (`deleted_at`) for conflict entries. Authorizations, certifications, and audit events are never deleted.

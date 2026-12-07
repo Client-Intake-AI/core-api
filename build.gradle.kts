@@ -10,6 +10,10 @@ version = "0.1.0"
 group = "com.clientintake"
 
 val kotlinVersion: String by project
+val micronautVersion = project.property("micronautVersion") as String
+
+// Build-time jOOQ code generation (see generateJooq below). Kept out of the app's classpath.
+val jooqCodegen = sourceSets.create("jooqCodegen")
 
 repositories {
     mavenCentral()
@@ -23,6 +27,8 @@ dependencies {
     implementation("io.micronaut.kotlin:micronaut-kotlin-runtime")
     implementation("io.micronaut.serde:micronaut-serde-jackson")
     implementation("io.micronaut.sql:micronaut-jdbc-hikari")
+    implementation("org.jooq:jooq")
+    implementation("org.liquibase:liquibase-core")
     implementation("io.micronaut.validation:micronaut-validation")
     implementation("jakarta.validation:jakarta.validation-api")
     implementation("org.jetbrains.kotlin:kotlin-reflect:$kotlinVersion")
@@ -33,10 +39,18 @@ dependencies {
     runtimeOnly("tools.jackson.module:jackson-module-kotlin")
     testImplementation("ch.qos.logback:logback-classic")
     testImplementation("io.micronaut:micronaut-http-client")
+    testImplementation("org.junit.jupiter:junit-jupiter-params")
     testImplementation("org.testcontainers:testcontainers")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+
+    "jooqCodegenImplementation"(platform("io.micronaut.platform:micronaut-platform:$micronautVersion"))
+    "jooqCodegenImplementation"("org.jooq:jooq-codegen")
+    "jooqCodegenImplementation"("org.liquibase:liquibase-core")
+    "jooqCodegenImplementation"("org.testcontainers:testcontainers-postgresql")
+    "jooqCodegenRuntimeOnly"("ch.qos.logback:logback-classic")
+    "jooqCodegenRuntimeOnly"("org.postgresql:postgresql")
 }
 
 application {
@@ -74,6 +88,40 @@ tasks.register<JavaExec>("runWorker") {
     description = "Runs the background worker."
     classpath = sourceSets.main.get().runtimeClasspath
     mainClass = "com.clientintake.coreapi.worker.WorkerKt"
+}
+
+// Database commands. Both read DATABASE_URL, DATABASE_USER, DATABASE_PASSWORD from the environment.
+tasks.register<JavaExec>("migrate") {
+    group = "database"
+    description = "Applies pending Liquibase changesets."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "com.clientintake.coreapi.db.MigrateCommandKt"
+    outputs.upToDateWhen { false } // Acts on the database, not on files: always run.
+}
+tasks.register<JavaExec>("seed") {
+    group = "database"
+    description = "Creates the single P0 firm if missing. Usage: ./gradlew seed --args=\"<firm name>\""
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "com.clientintake.coreapi.db.SeedCommandKt"
+    outputs.upToDateWhen { false } // Acts on the database, not on files: always run.
+}
+
+// jOOQ classes are generated from a Testcontainers Postgres migrated by Liquibase (needs Docker).
+// Re-runs only when the changelog or the generator changes.
+val generateJooq =
+    tasks.register<JavaExec>("generateJooq") {
+        group = "database"
+        description = "Generates jOOQ classes from the Liquibase-migrated schema."
+        val resourcesDir = layout.projectDirectory.dir("src/main/resources")
+        val outputDir = layout.buildDirectory.dir("generated-src/jooq")
+        inputs.dir(resourcesDir.dir("db/changelog")).withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.dir(outputDir)
+        classpath = jooqCodegen.runtimeClasspath
+        mainClass = "com.clientintake.coreapi.codegen.JooqCodegenKt"
+        args(resourcesDir.asFile.absolutePath, outputDir.get().asFile.absolutePath)
+    }
+kotlin.sourceSets.main {
+    kotlin.srcDir(generateJooq)
 }
 
 tasks.named<io.micronaut.gradle.docker.MicronautDockerfile>("dockerfile") {
