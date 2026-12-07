@@ -127,6 +127,20 @@ Built in PRI-13 (`auth/`).
 - `jobQueue.stats(dsl)` returns queue depth (pending), running, and failed counts for monitoring (PRI-21).
 - `WORKER_CONCURRENCY` (default 4) sets jobs per worker process. Finished jobs stay in the table; there's no clean-up yet.
 - Tests: `JobQueueIntegrationTest` builds `JobWorker` directly against a Testcontainers Postgres with short timings. Give each test its own job type.
+- Job types in use: `conflict_check` (`CONFLICT_CHECK_JOB` in `conflicts/ConflictCheck.kt`, entity = submission), enqueued by public intake. Its handler is PRI-25; until it exists these jobs stay `pending` and run once it is deployed.
+
+## Public intake
+
+`intake/` (PRI-17) serves `POST /public/intake` (anonymous): it creates a submission for `P0_FIRM_ID` with status `new` and conflict status `pending`, and enqueues `conflict_check` in the same transaction. The response is `201 { "reference": "<submission id>" }` and nothing else.
+
+- The body is `fullName`, `email`, optional `phone`, `matterType`, `answers`, `disclaimerAcknowledged` (must be `true`; stored as `disclaimer_acknowledged_at`), and optional `attachmentIds` (accepted, not linked yet: PRI-23 links them).
+- `answers` is validated against the matter type's question set in `intake/PiQuestionSets.kt` (`INTAKE_SCHEMAS`) and stored as JSON in `submission.answers` with `answers_schema_version`. Opposing parties and others involved are in `answers` (`opposingParties`, `othersInvolved`): the conflict check reads them from there.
+- The question set is provisional (final PI question set from Product, LLD §5). To change it, edit `PiQuestionSets.kt` and bump that matter type's version; never change what an existing version accepts. Unknown answer keys are refused, so core-web-app must send exactly these keys.
+- Question types live in `intake/IntakeSchema.kt`: `TextQuestion`, `ChoiceQuestion`, `TextListQuestion`, `GroupListQuestion` (repeating groups, e.g. vehicles). Error paths look like `answers.vehicles[0].driver`; messages never echo the value.
+- Envelope (bean validation) and answer errors are returned together in one 422 `VALIDATION_FAILED`. Malformed JSON or a wrong top-level type is 400.
+- `IntakeRequest.toString()` hides everything but the matter type. Keep it that way.
+- CAPTCHA and per-IP rate limits are PRI-22. No audit event is written for intake (no `AuditAction` for it).
+- Tests: `IntakePayloads` builds synthetic payloads; `IntakeIntegrationTest` uses test-only triggers keyed on a client email to simulate commit and enqueue failures.
 
 ## Testing
 
