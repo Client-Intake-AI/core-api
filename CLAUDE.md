@@ -52,7 +52,7 @@ These cut across every ticket. Breaking one is a bug even if the ticket's tests 
 6. **Background jobs are enqueued in the same transaction as the write that triggers them.** A failed AI call or scan must never lose or alter submitted data.
 7. **The conflict check only flags matches.** It never decides; a lawyer resolves each match. Soft-deleted conflict entries are never matched.
 8. **AI drafting rules:**
-   - The Anthropic API is called server-side only; the key never reaches the browser.
+   - The LLM is called server-side only, through the OpenAI-compatible client (PRI-11); the key never reaches the browser. OpenRouter is the default provider. In production it must require zero data retention and pin the provider.
    - Use only the client's facts. No invented facts, dates, amounts, or names; missing facts become bracketed placeholders and appear in `gaps`.
    - No case citations. Statutes come only from the matter template.
    - The Form 14A shell is deterministic code, never model output.
@@ -212,7 +212,7 @@ Built in PRI-13 (`auth/`).
 - Unit tests for pure logic (matching, Form 14A assembly, state machine, guard).
 - Integration tests with Testcontainers: Postgres, MinIO (storage), ClamAV (scanner).
 - Status and guard rules use table-driven tests that mirror the matrix below.
-- CI never calls the live Anthropic API. Use a mocked client. The eval suite (PRI-15) is the only thing that calls the real model, and it runs on demand or nightly.
+- CI never calls a live LLM. Use a mocked OpenAI-compatible server. The eval suite and model comparison (PRI-15) is the only thing that calls real models, with synthetic fixtures only, and it runs on demand or nightly.
 - CAPTCHA and the malware scanner have fakes for local and CI use; the CAPTCHA fake must refuse to run in production.
 - Tests that touch logging assert that no client data appears in the output.
 
@@ -282,7 +282,7 @@ Flag these in the PR if a ticket runs into them:
 - Retention period for declined submissions
 - Fuzzy matching beyond token overlap — PRI-9
 
-External blockers (build against fakes until resolved): Anthropic API key, CAPTCHA keys, Canadian hosting and object storage, counsel review of the PI template and Form 14A shell, final PI question set.
+External blockers (build against fakes until resolved): an LLM provider account (OpenRouter by default; model chosen in PRI-15), CAPTCHA keys, Canadian hosting and object storage, counsel review of the PI template and Form 14A shell, final PI question set.
 
 ## Ticket map (M1 backend)
 
@@ -293,6 +293,6 @@ External blockers (build against fakes until resolved): Anthropic API key, CAPTC
 | Triage and queue | PRI-18 state machine/triage · PRI-20 submission list/detail |
 | Conflicts | PRI-9 matching engine · PRI-19 conflict list · PRI-24 Excel import · PRI-25 check job/re-run |
 | Lawyer gates | PRI-26 guard · PRI-28 resolve/authorize |
-| Drafting | PRI-10 templates/Form 14A · PRI-11 Anthropic client · PRI-29 draft generation · PRI-15 evals |
+| Drafting | PRI-10 templates/Form 14A · PRI-11 OpenAI-compatible LLM client · PRI-29 draft generation · PRI-15 evals and model comparison |
 | Certify and download | PRI-30 certify · PRI-31 DOCX download |
 | Cross-cutting | PRI-21 observability · PRI-32 end-to-end tests · PRI-16 deployment |
