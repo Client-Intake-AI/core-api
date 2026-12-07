@@ -194,6 +194,19 @@ Built in PRI-13 (`auth/`).
 - `POST /submissions/:id/authorize` `{ lawyerName, lsoNumber }` → 200 `{ id, status, authorization }` (`AuthorizationSummary`, as in the detail). Body preconditions: `lawyerName` present (not compared or stored: the profile name is shown), `Preconditions.lsoNumberMatches`. It inserts `lawyer_authorization` with the profile's LSO number and applies `AUTHORIZE` through the state machine, whose `submission_authorized` event (metadata `authorizationId`) is the only event.
 - Tests: `LawyerGatesIntegrationTest`.
 
+## Matter templates and Form 14A
+
+`drafting/MatterTemplates.kt` and `drafting/Form14A.kt` (PRI-10). Pure code, no database or HTTP.
+
+- `templateFor(matterType)` (jOOQ `MatterType` or its literal) returns `NEGLIGENCE_TEMPLATE` for `pi_motor_vehicle` and `OCCUPIERS_LIABILITY_TEMPLATE` for `pi_slip_and_fall`; anything else throws `UnsupportedMatterTypeException`. A template holds causes of action, elements, standard relief, fact scaffold, statutes, `version`, and `counselApproved`.
+- To draft, get the template from the `MatterTemplateSelector` bean (`forDrafting(matterType)`): it throws `TemplateNotApprovedException` for a template counsel hasn't approved while `drafting.require-approved-templates` (`DRAFTING_REQUIRE_APPROVED_TEMPLATES`, default `true`) is on. It must stay on in production. No template is approved yet (counsel review pending), so `.env.example` sets it to `false` for local runs, and tests that draft must set the property to `false` themselves (`MatterTemplatesTest` checks the default with the `test` environment, so don't add it to `application-test.properties`). Store the template's `version` on the draft (`template_version`).
+- Changing a template's content means bumping its `version` and resetting `counselApproved` to `false` until counsel reviews it again.
+- `buildForm14A(Form14AInput)` returns the `Form14A` document model (title block, notice to defendant, claim paragraphs, signature block). `renderForm14AText` renders it as plain text (`draft.body`); the DOCX export (PRI-31) must render from the same model, and adds the DRAFT label itself.
+- Statutes come from `Form14AInput.template`; there is no statutes input, so model output can't add one. Relief and material facts are used as given: gaps arrive already written as bracketed placeholders (`[DATE TO BE CONFIRMED]`). The signature block has no name or LSO fields: the shell is never signed.
+- `Form14AInput.simplified` (Rule 76) is decided by the caller; its default is an open decision.
+- Output is deterministic (`\n` line endings, no clock or locale). Golden files in `src/test/resources/drafting/form14a/` pin it; after an intended change, run the tests with `UPDATE_GOLDEN=true` and review the diff. Golden inputs are synthetic.
+- `Form14A.toString()` and `Form14AInput.toString()` leave out client data. Keep it that way.
+
 ## Testing
 
 - Unit tests for pure logic (matching, Form 14A assembly, state machine, guard).
@@ -263,7 +276,8 @@ Flag these in the PR if a ticket runs into them:
 - Whether decline is allowed after authorization — PRI-18
 - HEIC uploads — PRI-23
 - Who can edit the conflict list — PRI-19
-- Rule 76 simplified-procedure default — PRI-10
+- Rule 76 simplified-procedure default — PRI-10 (the Form 14A builder takes it as an input; PRI-29 must choose)
+- Form 14A notice text: ported from the prototype, pending counsel review — PRI-10
 - PDF output in addition to DOCX — PRI-31
 - Retention period for declined submissions
 - Fuzzy matching beyond token overlap — PRI-9
