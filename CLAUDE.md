@@ -207,6 +207,19 @@ Built in PRI-13 (`auth/`).
 - Output is deterministic (`\n` line endings, no clock or locale). Golden files in `src/test/resources/drafting/form14a/` pin it; after an intended change, run the tests with `UPDATE_GOLDEN=true` and review the diff. Golden inputs are synthetic.
 - `Form14A.toString()` and `Form14AInput.toString()` leave out client data. Keep it that way.
 
+## LLM client and draft analysis
+
+`llm/` (transport) and `drafting/DraftPrompt.kt`, `DraftAnalysis.kt`, `DraftAnalysisGenerator.kt` (PRI-11).
+
+- Call `DraftAnalysisGenerator.generateDraftAnalysis(DraftingIntake(clientName, matterType, answers), template)` from the worker (it blocks). It returns `DraftAnalysisResult` (`analysis`, `model` as served, `provider` when the server reports it, `promptVersion`, `templateVersion`): store all of them with the draft. Failures throw `LlmException(error)`; `error.code` is `invalid_output`, `timeout`, `rate_limited`, or `provider_error`, safe to log and to use as a job error code.
+- Only invalid output is retried here: once, with the assistant's answer and the problems fed back, then `invalid_output`. Timeouts, 429, and provider errors are not retried here; the job queue's backoff does that.
+- Validation never trusts the provider: JSON, then `src/main/resources/drafting/draft-analysis.schema.json` (networknt validator; the same document goes out as `response_format`), then the drafting rules in `draftingRuleProblems`: no blank text (element notes excepted), nothing that looks like a case citation (`citesCase`), no Act, statute citation, or regulation outside the template's statutes and relief (`namesStatuteOutside`). Keep the schema to keywords strict structured output accepts (no `minLength`); check anything else in code.
+- The prompt (`buildDraftPrompt`) holds only template content and intake facts: the client's name as plaintiff and the answers, rendered in question-set order (unanswered questions say "not stated"). Never contact details or IDs. Any change to the prompt text means bumping `PROMPT_VERSION`; snapshots in `src/test/resources/drafting/prompt/` catch unplanned changes (`UPDATE_GOLDEN=true`, then review the diff).
+- Code outside `llm/` uses `LlmClient`, never a vendor SDK. `OpenAiCompatibleLlmClient` posts to `{LLM_BASE_URL}/chat/completions` with the `llm` Micronaut HTTP client (read timeout `LLM_TIMEOUT`). Switching OpenRouter ↔ vLLM/Ollama/other is config only (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`).
+- OpenRouter is detected by host. Only then is the `provider` object sent: `only` + `allow_fallbacks: false` from `LLM_PROVIDERS`, and `zdr: true` + `data_collection: deny` when `LLM_REQUIRE_ZDR` (default true). Outside the `dev` and `test` environments (so in the API and the worker), startup fails without `LLM_MODEL`, or with OpenRouter unless ZDR is required and at least one provider is pinned (`llmSettingsProblems`).
+- Logs: one `llm call` line per request (model, provider, generation ID, token counts, cost, latency, or the error code and exception class) and one `draft analysis attempt` line per attempt (valid, problem count). Never messages, output, validation problems (they quote output), or provider error bodies. `LlmMessage`, `LlmCompletion`, `DraftingIntake`, and `DraftAnalysis` keep content out of `toString`.
+- Tests: `FakeLlmServer` (test support) is the mocked OpenAI-compatible server. To exercise OpenRouter's request shape against it, set `llm.base-url` to OpenRouter and `micronaut.http.services.llm.url` to the fake (see `OpenAiCompatibleLlmClientTest`).
+
 ## Testing
 
 - Unit tests for pure logic (matching, Form 14A assembly, state machine, guard).
@@ -281,6 +294,7 @@ Flag these in the PR if a ticket runs into them:
 - PDF output in addition to DOCX — PRI-31
 - Retention period for declined submissions
 - Fuzzy matching beyond token overlap — PRI-9
+- Whether the PI templates should list the Limitations Act, 2002: until they do, the limitation assessment can't name it (statutes come only from the template) — PRI-10, PRI-11
 
 External blockers (build against fakes until resolved): an LLM provider account (OpenRouter by default; model chosen in PRI-15), CAPTCHA keys, Canadian hosting and object storage, counsel review of the PI template and Form 14A shell, final PI question set.
 
