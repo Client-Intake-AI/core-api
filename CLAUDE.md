@@ -71,7 +71,9 @@ These cut across every ticket. Breaking one is a bug even if the ticket's tests 
   - From a handler, throw `ApiException(status, code, message, fields)`; `fields` (a list of `FieldError`) gives per-field 422 errors. Never echo submitted values in messages.
   - 401 unauthenticated · 403 other firm or wrong role · 404 not found · 409 `INVALID_STATE` / `MATTER_DECLINED` / conflicts · 422 validation or `PRECONDITION_FAILED` (with per-field errors when relevant) · 429 rate limited.
 - Async work returns 202 with the ID of the thing being created (draft, conflict re-run).
-- Lists use cursor pagination.
+- Lists use keyset cursor pagination: `?limit=&cursor=` in, `{ "items": [...], "nextCursor": "..." }` out (`nextCursor` omitted on the last page). The cursor is opaque base64url of the sort key; see `QueueCursor` in `submission/SubmissionQueries.kt`.
+- Query parameters are camelCase like JSON fields (`conflictStatus`, `assignedTo`); enum values are the database literals. Bind them as `String?` and parse by hand so a bad value is 422 `VALIDATION_FAILED` (per-parameter `fields`) rather than a 400 binding error.
+- Micronaut Serde omits null **and empty** values by default (`NON_EMPTY`). A response type with a list field must be annotated `@JsonInclude(JsonInclude.Include.NON_NULL)`, or `[]` disappears from the JSON.
 - Every endpoint has OpenAPI annotations. The generated spec is the contract with `core-web-app`; don't break it without saying so in the PR.
 
 ## Database conventions
@@ -170,6 +172,15 @@ Conflict status: `pending`, `clear`, `review_needed`, `resolved`, `failed`.
 - A declined submission stores `decline_reason` (Postgres enum `decline_reason`; the database requires it exactly when status is `declined`). The code list is provisional until Product confirms it.
 - Triage endpoints (`submission/TriageController.kt`): `POST /submissions/:id/assign` `{ userId }`, `/accept`, `/decline` `{ reasonCode }`. Any signed-in firm user; they return `{ id, status, assignedTo, declineReason }`.
 - Tests may set `status` directly through `Fixtures.submission(firm, status)`; production code never does.
+
+### Submission queue and detail
+
+`submission/SubmissionController.kt` and `SubmissionQueries.kt` (PRI-20). Any signed-in firm user.
+
+- `GET /submissions`: the firm's submissions, newest first (`created_at DESC, id DESC`), keyset-paginated (`limit` 1–100, default 25). Filters `status`, `conflictStatus`, `assignedTo`, `matterType`, combinable. Items are summaries only (`SubmissionSummary`): never answers or other intake content.
+- `GET /submissions/:id`: `SubmissionDetail` with client info, answers, attachments (metadata and `scanStatus`, never `storage_key` or URLs), all conflict matches (superseded ones carry `supersededAt`) with the matched record, the latest authorization, and draft metadata (no draft text; `certifiedAt` once certified).
+- The list query (`listQuery`) must keep using `submission_firm_created_idx` / `submission_queue_idx`; `SubmissionQueuePlanIntegrationTest` checks it with EXPLAIN. Re-run it if you change the query or those indexes.
+- PRI-25 adds `recheckNeeded` to `SubmissionSummary` and `SubmissionDetail`.
 
 ### Status-to-endpoint matrix (LLD §9.2)
 
