@@ -112,6 +112,21 @@ Built in PRI-13 (`auth/`).
 - Triggers reject UPDATE, DELETE, and TRUNCATE on `audit_log` (SQLState `42501`), even for the table owner.
 - `auditLog.eventsFor(dsl, firmId, entity, entityId)` lists an entity's events, oldest first. It is internal: no endpoint exposes it yet.
 
+## Background jobs
+
+`jobs/` (PRI-14) is a Postgres queue (`job` table) run by the `worker` entry point (`./gradlew runWorker`). No job library.
+
+- Enqueue with `jobQueue.enqueue(tx, type, entityId)` using the `DSLContext` of the transaction making the triggering write. It returns the new job ID, or null when a pending or running job of that type already exists for that entity (the duplicate is a no-op).
+- A job carries only a type and an entity ID (submission, attachment, or draft). Handlers load everything else from the database. Don't add a payload: client data must not be copied into the queue.
+- Add a job type by writing a `@Singleton` class that implements `JobHandler` (`type` is lower_snake_case). The worker registers every `JobHandler` bean; two handlers for one type stop it at startup. A worker never claims a type it has no handler for.
+- Delivery is at least once (crash, expired lease, interrupted shutdown), so handlers must be idempotent. Throw `JobFailedException("UPPER_SNAKE_CODE")` for a known failure; any other exception is stored as `UNEXPECTED_ERROR` and only its class name is logged.
+- Failures retry with exponential backoff (`WorkerSettings`: 10s doubling, capped at 10 min) up to `max_attempts` (default 5), then the job is `failed` with its error code. Handlers update their own domain status (e.g. `conflict_status = failed`); the queue doesn't.
+- Claims use `FOR UPDATE SKIP LOCKED` and a lease (`locked_by`, `locked_until`) renewed by a heartbeat. A job whose lease expired is taken over by another worker. Results are fenced on worker and attempt, so a worker that lost its lease can't overwrite a newer attempt.
+- On shutdown the worker stops claiming, waits up to 30s for in-flight jobs, then releases the rest to `pending` without using an attempt.
+- `jobQueue.stats(dsl)` returns queue depth (pending), running, and failed counts for monitoring (PRI-21).
+- `WORKER_CONCURRENCY` (default 4) sets jobs per worker process. Finished jobs stay in the table; there's no clean-up yet.
+- Tests: `JobQueueIntegrationTest` builds `JobWorker` directly against a Testcontainers Postgres with short timings. Give each test its own job type.
+
 ## Testing
 
 - Unit tests for pure logic (matching, Form 14A assembly, state machine, guard).
