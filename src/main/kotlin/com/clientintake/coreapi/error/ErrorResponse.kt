@@ -29,12 +29,13 @@ data class FieldError(
 /**
  * Throw from any handler to return a specific status and machine-readable code,
  * e.g. `ApiException(HttpStatus.CONFLICT, "INVALID_STATE", "...")`.
- * The message is returned to the caller, so it must never contain client data.
+ * The message and [fields] are returned to the caller, so they must never contain client data.
  */
 class ApiException(
     val status: HttpStatus,
     val code: String,
     override val message: String,
+    val fields: List<FieldError>? = null,
 ) : RuntimeException(message)
 
 /** Generic error for a status: code is the status name (e.g. NOT_FOUND), message the reason phrase. */

@@ -8,3 +8,5 @@ databaseChangeLog:
       file: db/changelog/0003-app-user-firebase-auth.sql
   - include:
       file: db/changelog/0004-job-queue.sql
+  - include:
+      file: db/changelog/0005-submission-triage.sql

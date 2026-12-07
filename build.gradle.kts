@@ -44,6 +44,7 @@ dependencies {
     runtimeOnly("tools.jackson.module:jackson-module-kotlin")
     testImplementation("ch.qos.logback:logback-classic")
     testImplementation("io.micronaut:micronaut-http-client")
+    testImplementation("io.micronaut.openapi:micronaut-openapi-annotations")
     testImplementation("org.junit.jupiter:junit-jupiter-params")
     testImplementation("org.testcontainers:testcontainers")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")

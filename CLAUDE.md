@@ -68,6 +68,7 @@ These cut across every ticket. Breaking one is a bug even if the ticket's tests 
 
 - REST/JSON. JSON fields in camelCase. Enum values exactly as in the design (`conflict_review`, `review_needed`, `no-conflict`, …).
 - Error shape everywhere: `{ "error": { "code": "MACHINE_CODE", "message": "Human text" } }`.
+  - From a handler, throw `ApiException(status, code, message, fields)`; `fields` (a list of `FieldError`) gives per-field 422 errors. Never echo submitted values in messages.
   - 401 unauthenticated · 403 other firm or wrong role · 404 not found · 409 `INVALID_STATE` / `MATTER_DECLINED` / conflicts · 422 validation or `PRECONDITION_FAILED` (with per-field errors when relevant) · 429 rate limited.
 - Async work returns 202 with the ID of the thing being created (draft, conflict re-run).
 - Lists use cursor pagination.
@@ -142,6 +143,19 @@ Built in PRI-13 (`auth/`).
 A re-check that finds a new unresolved match moves `authorized` back to `conflict_review`.
 
 Conflict status: `pending`, `clear`, `review_needed`, `resolved`, `failed`.
+
+### State machine
+
+`submission/SubmissionStateMachine.kt` (PRI-18) is the only writer of `submission.status`.
+
+- `transition(status, event)` is the pure rule: it returns the new status or throws 409 `INVALID_STATE`. Events: `ASSIGN`, `ACCEPT`, `DECLINE`, `AUTHORIZE`, `REOPEN_FOR_CONFLICTS`, `DRAFT_COMPLETED`, `CERTIFY`. Decline is allowed from `new`, `triage`, and `conflict_review` only (decline after authorization is an open decision).
+- Apply a transition with the `SubmissionStateMachine` bean, passing the transaction's `DSLContext`: `assign(tx, actor, id, assigneeId)`, `decline(tx, actor, id, reason)`, or `apply(tx, actor, id, event, metadata)` for the rest. It locks the row (`FOR UPDATE`), checks the transition, updates the status, and writes **exactly one** audit event (entity `submission`, metadata `fromStatus`, `toStatus`, plus yours).
+- That event is the audit record for the action (`submission_authorized`, `draft_completed`, `draft_certified`, …). Don't record a second one; pass IDs such as `authorizationId`, `draftId`, or `certificationId` as `metadata` instead.
+- The row is looked up within `actor.firmId` (another firm's submission is 404 there). Controllers call `fetchFirmOwned` first so it is 403.
+- Assign accepts only an active user of the same firm (422 `VALIDATION_FAILED` on `userId` otherwise, also for other firms' users, so their existence isn't revealed).
+- A declined submission stores `decline_reason` (Postgres enum `decline_reason`; the database requires it exactly when status is `declined`). The code list is provisional until Product confirms it.
+- Triage endpoints (`submission/TriageController.kt`): `POST /submissions/:id/assign` `{ userId }`, `/accept`, `/decline` `{ reasonCode }`. Any signed-in firm user; they return `{ id, status, assignedTo, declineReason }`.
+- Tests may set `status` directly through `Fixtures.submission(firm, status)`; production code never does.
 
 ### Status-to-endpoint matrix (LLD §9.2)
 

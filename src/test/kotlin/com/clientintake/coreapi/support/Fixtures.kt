@@ -3,7 +3,9 @@ package com.clientintake.coreapi.support
 import com.clientintake.coreapi.db.jooq.enums.ConflictMatchedOn
 import com.clientintake.coreapi.db.jooq.enums.ConflictRelationship
 import com.clientintake.coreapi.db.jooq.enums.ConflictRisk
+import com.clientintake.coreapi.db.jooq.enums.DeclineReason
 import com.clientintake.coreapi.db.jooq.enums.MatterType
+import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.enums.UserRole
 import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
 import com.clientintake.coreapi.db.jooq.tables.references.ATTACHMENT
@@ -57,10 +59,16 @@ class Fixtures(
             .fetchSingle()
             .value1()!!
 
-    fun submission(firmId: UUID): UUID =
+    /** A submission in [status]. Tests may set the status directly; production code goes through the state machine. */
+    fun submission(
+        firmId: UUID,
+        status: SubmissionStatus = SubmissionStatus.NEW,
+    ): UUID =
         dsl
             .insertInto(SUBMISSION)
             .set(SUBMISSION.FIRM_ID, firmId)
+            .set(SUBMISSION.STATUS, status)
+            .set(SUBMISSION.DECLINE_REASON, if (status == SubmissionStatus.DECLINED) DeclineReason.OTHER else null)
             .set(SUBMISSION.MATTER_TYPE, MatterType.PI_MOTOR_VEHICLE)
             .set(SUBMISSION.CLIENT_NAME, "Test Client")
             .set(SUBMISSION.CLIENT_EMAIL, "client@example.test")

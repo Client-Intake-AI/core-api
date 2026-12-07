@@ -58,6 +58,7 @@ class AuditMetadataTest {
                 "submission_authorized",
                 "submission_reopened_for_conflicts",
                 "draft_requested",
+                "draft_completed",
                 "draft_certified",
                 "draft_downloaded",
                 "conflict_record_created",

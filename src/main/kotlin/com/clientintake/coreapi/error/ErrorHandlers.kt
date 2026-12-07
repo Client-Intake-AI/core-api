@@ -36,7 +36,7 @@ class ApiExceptionHandler : ExceptionHandler<ApiException, HttpResponse<ErrorRes
     override fun handle(
         request: HttpRequest<*>,
         exception: ApiException,
-    ): HttpResponse<ErrorResponse> = errorResponse(exception.status, exception.code, exception.message)
+    ): HttpResponse<ErrorResponse> = errorResponse(exception.status, exception.code, exception.message, exception.fields)
 }
 
 /** Bean validation failures are 422 with per-field errors (CLAUDE.md API conventions). */
