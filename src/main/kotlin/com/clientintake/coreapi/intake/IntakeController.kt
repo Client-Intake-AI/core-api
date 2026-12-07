@@ -1,0 +1,93 @@
+package com.clientintake.coreapi.intake
+
+import com.clientintake.coreapi.error.ErrorResponse
+import io.micronaut.http.HttpStatus
+import io.micronaut.http.annotation.Body
+import io.micronaut.http.annotation.Controller
+import io.micronaut.http.annotation.Post
+import io.micronaut.http.annotation.Status
+import io.micronaut.json.tree.JsonNode
+import io.micronaut.scheduling.TaskExecutors
+import io.micronaut.scheduling.annotation.ExecuteOn
+import io.micronaut.security.annotation.Secured
+import io.micronaut.security.rules.SecurityRule
+import io.micronaut.serde.annotation.Serdeable
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.media.Content
+import io.swagger.v3.oas.annotations.media.Schema
+import io.swagger.v3.oas.annotations.responses.ApiResponse
+import io.swagger.v3.oas.annotations.tags.Tag
+import jakarta.validation.constraints.AssertTrue
+import jakarta.validation.constraints.Email
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotNull
+import jakarta.validation.constraints.Pattern
+import jakarta.validation.constraints.Size
+import java.util.UUID
+
+/** The public "Get a Case Review" form. Validated by [IntakeService], so every error is reported at once. */
+@Serdeable
+data class IntakeRequest(
+    @field:NotBlank @field:Size(max = 200)
+    val fullName: String?,
+    @field:NotBlank @field:Email @field:Size(max = 254)
+    val email: String?,
+    @field:Pattern(regexp = "^[0-9+() .-]{7,30}$", message = "must be a phone number")
+    val phone: String? = null,
+    @field:Schema(type = "string", allowableValues = ["pi_motor_vehicle", "pi_slip_and_fall"])
+    @field:NotBlank
+    val matterType: String?,
+    @field:Schema(
+        type = "object",
+        requiredMode = Schema.RequiredMode.REQUIRED,
+        description =
+            "Answers to the matter type's question set (intake/PiQuestionSets.kt). Unknown keys are refused. " +
+                "Field errors use paths such as `answers.vehicles[0].driver`.",
+    )
+    val answers: JsonNode?,
+    /** The "no lawyer-client relationship, no legal advice" disclaimer. Must be `true`; stored with a timestamp. */
+    @field:NotNull @field:AssertTrue(message = "must be true")
+    val disclaimerAcknowledged: Boolean?,
+    /** Uploaded attachments (PRI-23). Accepted but not linked yet. */
+    @field:Size(max = 10)
+    val attachmentIds: List<UUID>? = null,
+) {
+    // Never print client data, even by accident (CLAUDE.md rule 1).
+    override fun toString() = "IntakeRequest(matterType=$matterType)"
+}
+
+/** Only a reference: no firm data, conflict information, or AI output reaches the client (LLD §4). */
+@Serdeable
+data class IntakeResponse(
+    /** The submission's ID, for the client to quote. */
+    val reference: UUID,
+)
+
+@Controller("/public/intake")
+@Tag(name = "public")
+@Secured(SecurityRule.IS_ANONYMOUS)
+open class IntakeController(
+    private val intake: IntakeService,
+) {
+    @Post
+    @Status(HttpStatus.CREATED)
+    @ExecuteOn(TaskExecutors.BLOCKING)
+    @Operation(
+        summary = "Submit the public intake form",
+        description = "Creates a submission (status `new`, conflict status `pending`) and queues its conflict check.",
+    )
+    @ApiResponse(responseCode = "201", description = "Submitted")
+    @ApiResponse(
+        responseCode = "400",
+        description = "The body is not valid JSON or a field has the wrong type",
+        content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+    )
+    @ApiResponse(
+        responseCode = "422",
+        description = "`VALIDATION_FAILED`, with an error per field (unsupported matter type, missing disclaimer, ...)",
+        content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+    )
+    open fun submit(
+        @Body body: IntakeRequest,
+    ): IntakeResponse = IntakeResponse(intake.submit(body))
+}

@@ -69,8 +69,8 @@ class AuthTest {
 
     @Test
     fun `public routes are anonymous`() {
-        // No /public route exists yet, so reaching routing at all (404, not 401) shows the path is open.
-        assertEquals(404, client.send(HttpRequest.GET<Any>("/public/intake")).status)
+        // An unrouted /public path reaches routing (404, not 401), so the whole prefix is open.
+        assertEquals(404, client.send(HttpRequest.GET<Any>("/public/no-such-route")).status)
     }
 
     @Test

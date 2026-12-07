@@ -1,0 +1,332 @@
+package com.clientintake.coreapi.intake
+
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import com.clientintake.coreapi.conflicts.CONFLICT_CHECK_JOB
+import com.clientintake.coreapi.db.P0_FIRM_ID
+import com.clientintake.coreapi.db.jooq.enums.ConflictStatus
+import com.clientintake.coreapi.db.jooq.enums.JobStatus
+import com.clientintake.coreapi.db.jooq.enums.MatterType
+import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
+import com.clientintake.coreapi.db.jooq.tables.references.JOB
+import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
+import com.clientintake.coreapi.db.migrate
+import com.clientintake.coreapi.db.seedP0Firm
+import com.clientintake.coreapi.intake.IntakePayloads.CLIENT_EMAIL
+import com.clientintake.coreapi.intake.IntakePayloads.CLIENT_NAME
+import com.clientintake.coreapi.intake.IntakePayloads.NARRATIVE
+import com.clientintake.coreapi.intake.IntakePayloads.motorVehicleAnswers
+import com.clientintake.coreapi.intake.IntakePayloads.request
+import com.clientintake.coreapi.intake.IntakePayloads.slipAndFallAnswers
+import com.clientintake.coreapi.intake.IntakePayloads.toJson
+import com.clientintake.coreapi.support.TestResponse
+import com.clientintake.coreapi.support.connect
+import com.clientintake.coreapi.support.postgresContainer
+import com.clientintake.coreapi.support.send
+import io.micronaut.http.HttpRequest
+import io.micronaut.http.MediaType
+import io.micronaut.http.client.HttpClient
+import io.micronaut.http.client.annotation.Client
+import io.micronaut.json.JsonMapper
+import io.micronaut.json.tree.JsonNode
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest
+import io.micronaut.test.support.TestPropertyProvider
+import jakarta.inject.Inject
+import org.jooq.DSLContext
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import org.slf4j.LoggerFactory
+import java.time.Duration
+import java.util.UUID
+
+/** POST /public/intake over HTTP against a real database. Anonymous: no token is sent. */
+@Tag("integration")
+@MicronautTest
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class IntakeIntegrationTest : TestPropertyProvider {
+    private val postgres = postgresContainer()
+
+    @Inject
+    @field:Client("/")
+    lateinit var client: HttpClient
+
+    @Inject
+    lateinit var dsl: DSLContext
+
+    @Inject
+    lateinit var jsonMapper: JsonMapper
+
+    override fun getProperties(): Map<String, String> {
+        postgres.start()
+        postgres.connect().use { connection ->
+            migrate(connection)
+            seedP0Firm(connection, "Test Firm")
+            // Test-only failures, keyed on a client email so they affect only the tests that ask for them.
+            connection.createStatement().use { it.execute(FAILURE_TRIGGERS) }
+        }
+        return mapOf(
+            "datasources.default.url" to postgres.jdbcUrl,
+            "datasources.default.username" to postgres.username,
+            "datasources.default.password" to postgres.password,
+        )
+    }
+
+    @AfterAll
+    fun stop() = postgres.stop()
+
+    private fun submit(body: Any): TestResponse =
+        client.send(HttpRequest.POST("/public/intake", toJson(body)).contentType(MediaType.APPLICATION_JSON_TYPE))
+
+    private fun reference(response: TestResponse): UUID =
+        UUID.fromString(Regex(""""reference":"([0-9a-f-]+)"""").find(response.body)!!.groupValues[1])
+
+    private fun fieldErrors(response: TestResponse): List<String> {
+        assertEquals(422, response.status, response.body)
+        assertEquals("VALIDATION_FAILED", Regex(""""code":"([A-Z_]+)"""").find(response.body)?.groupValues?.get(1))
+        return Regex(""""field":"([^"]+)"""").findAll(response.body).map { it.groupValues[1] }.toList()
+    }
+
+    private fun counts() = dsl.fetchCount(SUBMISSION) to dsl.fetchCount(JOB)
+
+    private fun job(submissionId: UUID) = dsl.selectFrom(JOB).where(JOB.ENTITY_ID.eq(submissionId)).fetchOne()
+
+    // Valid payloads
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pi_motor_vehicle", "pi_slip_and_fall"])
+    fun `a valid submission returns 201 with only a reference, within 2 seconds`(matterType: String) {
+        val started = System.nanoTime()
+        val response = submit(request(matterType))
+        val elapsed = Duration.ofNanos(System.nanoTime() - started)
+
+        assertEquals(201, response.status, response.body)
+        assertTrue(elapsed < Duration.ofSeconds(2), "took $elapsed")
+        // No firm-only data: no status, conflict status, firm, or anything echoed back.
+        assertEquals("""{"reference":"${reference(response)}"}""", response.body)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["pi_motor_vehicle", "pi_slip_and_fall"])
+    fun `the submission is saved as new with conflict status pending for the P0 firm`(matterType: String) {
+        val body = request(matterType)
+        val id = reference(submit(body))
+
+        val row = dsl.selectFrom(SUBMISSION).where(SUBMISSION.ID.eq(id)).fetchSingle()
+        assertEquals(P0_FIRM_ID, row.firmId)
+        assertEquals(SubmissionStatus.NEW, row.status)
+        assertEquals(ConflictStatus.PENDING, row.conflictStatus)
+        assertEquals(MatterType.entries.single { it.literal == matterType }, row.matterType)
+        assertEquals(CLIENT_NAME, row.clientName)
+        assertEquals(CLIENT_EMAIL, row.clientEmail)
+        assertEquals("(416) 555-0100", row.clientPhone)
+        assertEquals("1", row.answersSchemaVersion)
+        assertEquals(
+            jsonMapper.readValue(toJson(body["answers"]!!), JsonNode::class.java),
+            jsonMapper.readValue(row.answers!!.data(), JsonNode::class.java),
+        )
+        assertNotNull(row.disclaimerAcknowledgedAt)
+        assertNull(row.assignedTo)
+    }
+
+    @Test
+    fun `a conflict check job is queued for the new submission`() {
+        val id = reference(submit(request()))
+
+        val job = job(id)!!
+        assertEquals(CONFLICT_CHECK_JOB, job.type)
+        assertEquals(JobStatus.PENDING, job.status)
+    }
+
+    @Test
+    fun `phone is optional`() {
+        val body = request().apply { remove("phone") }
+
+        val id = reference(submit(body))
+
+        assertNull(
+            dsl
+                .select(SUBMISSION.CLIENT_PHONE)
+                .from(SUBMISSION)
+                .where(SUBMISSION.ID.eq(id))
+                .fetchSingle()
+                .value1(),
+        )
+    }
+
+    // Invalid payloads: 422, nothing saved
+
+    @Test
+    fun `an empty payload lists every missing field`() {
+        val before = counts()
+
+        assertEquals(
+            listOf("disclaimerAcknowledged", "email", "fullName", "matterType"),
+            fieldErrors(submit(emptyMap<String, Any>())),
+        )
+        assertEquals(before, counts())
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["wills", "negligence", "PI_MOTOR_VEHICLE"])
+    fun `an unsupported matter type is refused`(matterType: String) {
+        val before = counts()
+
+        val response = submit(request().apply { put("matterType", matterType) })
+
+        assertEquals(listOf("matterType"), fieldErrors(response))
+        assertTrue(response.body.contains("must be one of pi_motor_vehicle, pi_slip_and_fall"), response.body)
+        assertEquals(before, counts())
+    }
+
+    @Test
+    fun `a missing disclaimer acknowledgement is refused`() {
+        assertEquals(listOf("disclaimerAcknowledged"), fieldErrors(submit(request().apply { remove("disclaimerAcknowledged") })))
+    }
+
+    @Test
+    fun `a declined disclaimer is refused`() {
+        val response = submit(request().apply { put("disclaimerAcknowledged", false) })
+
+        assertEquals(listOf("disclaimerAcknowledged"), fieldErrors(response))
+        assertTrue(response.body.contains("must be true"), response.body)
+    }
+
+    @Test
+    fun `client contact fields are validated`() {
+        val body =
+            request().apply {
+                put("fullName", " ")
+                put("email", "not-an-email")
+                put("phone", "call me maybe")
+            }
+
+        assertEquals(listOf("email", "fullName", "phone"), fieldErrors(submit(body)))
+    }
+
+    @Test
+    fun `invalid collision answers are reported per field, together with envelope errors`() {
+        val answers =
+            motorVehicleAnswers().apply {
+                remove("narrative")
+                put("vehicles", listOf(mapOf("clientInVehicle" to "sometimes")))
+                put("policeAttended", "maybe")
+            }
+        val body = request("pi_motor_vehicle", answers).apply { remove("email") }
+
+        assertEquals(
+            listOf("answers.narrative", "answers.policeAttended", "answers.vehicles[0].clientInVehicle", "email"),
+            fieldErrors(submit(body)),
+        )
+    }
+
+    @Test
+    fun `invalid slip-and-fall answers are reported per field`() {
+        val answers =
+            slipAndFallAnswers().apply {
+                remove("location")
+                put("vehicles", listOf<Any>())
+            }
+
+        assertEquals(listOf("answers.location", "answers.vehicles"), fieldErrors(submit(request("pi_slip_and_fall", answers))))
+    }
+
+    @Test
+    fun `answers are required`() {
+        assertEquals(listOf("answers"), fieldErrors(submit(request().apply { remove("answers") })))
+    }
+
+    @Test
+    fun `malformed JSON is a 400`() {
+        val response =
+            client.send(HttpRequest.POST("/public/intake", """{"fullName": "Zebulon""").contentType(MediaType.APPLICATION_JSON_TYPE))
+
+        assertEquals(400, response.status, response.body)
+    }
+
+    // Transaction
+
+    @Test
+    fun `if the submission fails to commit, no job is queued and the client gets an error`() {
+        val before = counts()
+
+        // The trigger fails at commit, after the job has been inserted in the same transaction.
+        val response = submit(request().apply { put("email", FAIL_ON_COMMIT_EMAIL) })
+
+        assertEquals(500, response.status, response.body)
+        assertEquals("""{"error":{"code":"INTERNAL_SERVER_ERROR","message":"Internal server error"}}""", response.body)
+        assertEquals(before, counts())
+    }
+
+    @Test
+    fun `if the job can't be queued, the submission is not saved`() {
+        val before = counts()
+
+        val response = submit(request().apply { put("email", FAIL_ENQUEUE_EMAIL) })
+
+        assertEquals(500, response.status, response.body)
+        assertEquals(before, counts())
+    }
+
+    // Logs
+
+    @Test
+    fun `the request body never appears in logs`() {
+        val root = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        root.addAppender(appender)
+        try {
+            val id = reference(submit(request()))
+            submit(request("pi_slip_and_fall"))
+            submit(request().apply { put("matterType", "wills") })
+            submit(request().apply { put("email", FAIL_ON_COMMIT_EMAIL) })
+            client.send(HttpRequest.POST("/public/intake", """{"fullName": "$CLIENT_NAME""").contentType(MediaType.APPLICATION_JSON_TYPE))
+
+            val text =
+                appender.list.map {
+                    "${it.formattedMessage} ${it.keyValuePairs.orEmpty()} ${it.mdcPropertyMap} ${it.throwableProxy?.message}"
+                }
+            assertTrue(text.any { it.contains(id.toString()) }, "Expected the submission ID to be logged: $text")
+            for (secret in listOf("Zebulon", "zebulon@", "Quixote", NARRATIVE, "Northgate", "555-0100", "Broken wrist", "fail-")) {
+                text.forEach { assertFalse(it.contains(secret), "Client data ($secret) in log: $it") }
+            }
+        } finally {
+            root.detachAppender(appender)
+        }
+    }
+
+    private companion object {
+        const val FAIL_ON_COMMIT_EMAIL = "fail-on-commit@example.test"
+        const val FAIL_ENQUEUE_EMAIL = "fail-enqueue@example.test"
+
+        val FAILURE_TRIGGERS =
+            """
+            CREATE FUNCTION test_fail() RETURNS trigger LANGUAGE plpgsql AS ${'$'}${'$'}
+            BEGIN
+                RAISE EXCEPTION 'simulated failure';
+            END;
+            ${'$'}${'$'};
+            CREATE CONSTRAINT TRIGGER test_fail_submission_on_commit AFTER INSERT ON submission
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+                WHEN (NEW.client_email = '$FAIL_ON_COMMIT_EMAIL') EXECUTE FUNCTION test_fail();
+            CREATE FUNCTION test_fail_enqueue() RETURNS trigger LANGUAGE plpgsql AS ${'$'}${'$'}
+            BEGIN
+                IF EXISTS (SELECT 1 FROM submission WHERE id = NEW.entity_id AND client_email = '$FAIL_ENQUEUE_EMAIL') THEN
+                    RAISE EXCEPTION 'simulated failure';
+                END IF;
+                RETURN NEW;
+            END;
+            ${'$'}${'$'};
+            CREATE TRIGGER test_fail_enqueue BEFORE INSERT ON job FOR EACH ROW EXECUTE FUNCTION test_fail_enqueue();
+            """.trimIndent()
+    }
+}
