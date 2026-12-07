@@ -124,17 +124,18 @@ Built in PRI-13 (`auth/`).
 - A job carries only a type and an entity ID (submission, attachment, or draft). Handlers load everything else from the database. Don't add a payload: client data must not be copied into the queue.
 - Add a job type by writing a `@Singleton` class that implements `JobHandler` (`type` is lower_snake_case). The worker registers every `JobHandler` bean; two handlers for one type stop it at startup. A worker never claims a type it has no handler for.
 - Delivery is at least once (crash, expired lease, interrupted shutdown), so handlers must be idempotent. Throw `JobFailedException("UPPER_SNAKE_CODE")` for a known failure; any other exception is stored as `UNEXPECTED_ERROR` and only its class name is logged.
-- Failures retry with exponential backoff (`WorkerSettings`: 10s doubling, capped at 10 min) up to `max_attempts` (default 5), then the job is `failed` with its error code. Handlers update their own domain status (e.g. `conflict_status = failed`); the queue doesn't.
+- Failures retry with exponential backoff (`WorkerSettings`: 10s doubling, capped at 10 min) up to `max_attempts` (default 5), then the job is `failed` with its error code. Handlers update their own domain status (e.g. `conflict_status = failed`); the queue doesn't. Do that in `JobHandler.onFailed(job)`, which the worker calls once when a job fails for good (last attempt failed, or its worker died on the last attempt: `LEASE_EXPIRED`). It isn't retried, and a newer job for the entity may already be queued, so check before overwriting (see `ConflictCheck.onFailed`).
 - Claims use `FOR UPDATE SKIP LOCKED` and a lease (`locked_by`, `locked_until`) renewed by a heartbeat. A job whose lease expired is taken over by another worker. Results are fenced on worker and attempt, so a worker that lost its lease can't overwrite a newer attempt.
 - On shutdown the worker stops claiming, waits up to 30s for in-flight jobs, then releases the rest to `pending` without using an attempt.
 - `jobQueue.stats(dsl)` returns queue depth (pending), running, and failed counts for monitoring (PRI-21).
 - `WORKER_CONCURRENCY` (default 4) sets jobs per worker process. Finished jobs stay in the table; there's no clean-up yet.
 - Tests: `JobQueueIntegrationTest` builds `JobWorker` directly against a Testcontainers Postgres with short timings. Give each test its own job type.
-- Job types in use: `conflict_check` (`CONFLICT_CHECK_JOB` in `conflicts/ConflictCheck.kt`, entity = submission), enqueued by public intake. Its handler is PRI-25 (it uses the matching engine, see "Conflict matching"); until it exists these jobs stay `pending` and run once it is deployed.
+- `jobQueue.activeJob(dsl, type, entityId)` returns the pending or running job's ID, if any.
+- Job types in use: `conflict_check` (`CONFLICT_CHECK_JOB`, entity = submission), handled by `ConflictCheck` and enqueued by public intake and the manual re-run. See "Conflict check".
 
 ## Conflict matching
 
-`conflicts/ConflictMatcher.kt` (PRI-9) is the matching engine: pure, no database or HTTP. The check job (PRI-25) loads the data, calls it, and stores the results.
+`conflicts/ConflictMatcher.kt` (PRI-9) is the matching engine: pure, no database or HTTP. The check job (`ConflictCheck`, see "Conflict check") loads the data, calls it, and stores the results.
 
 - Inject `ConflictMatcher` (bean: `TokenOverlapConflictMatcher`). `match(enteredNames, records)` takes the names to check (the client's `fullName` plus `answers.opposingParties` and `answers.othersInvolved`, which are already lists) and the firm's **active** entries as `ConflictCandidate(id, name, aliases)`. Filter out soft-deleted entries before calling; the engine doesn't see `deleted_at`.
 - It returns `ConflictMatchResult(enteredName, recordId, risk, matchedOn)` using the jOOQ enums `ConflictRisk` (`exact`/`possible`) and `ConflictMatchedOn` (`name`/`alias`), ready for `conflict_match`. One result per (entered name, record): the best of the record's name and aliases (exact over possible, name over alias on a tie). Entered names that normalize the same are checked once.
@@ -153,7 +154,21 @@ Built in PRI-13 (`auth/`).
 - `normalized_name` is always written from `normalizeName(name)`. A name that normalizes to "" is refused (it could never match).
 - A duplicate active entry (same normalized name, relationship, and file number, missing file numbers equal) is 409 `DUPLICATE_ENTRY`, raised from the `conflict_record_active_key` unique index. A deleted entry can't be edited (409 `INVALID_STATE`) and can be re-added.
 - Who may edit is an open decision: `CONFLICT_LIST_EDITOR_ROLES` (all roles for now) is the one place to narrow it.
-- The check job (PRI-25) loads candidates with `conflictList.activeCandidates(tx, firmId)`, which excludes deleted entries. To avoid missing a concurrent list change, the job should lock the firm row `FOR SHARE` before reading the list and set `conflict_checked_at` while holding it: it then either sees the change or is older than `conflict_list_updated_at`.
+- The check job loads candidates with `conflictList.activeCandidates(tx, firmId)`, which excludes deleted entries, while holding the firm row `FOR SHARE` (see "Conflict check").
+
+## Conflict check
+
+`conflicts/ConflictCheck.kt` and `ConflictCheckController.kt` (PRI-25): the `conflict_check` job handler, the manual re-run, and "re-check needed".
+
+- The job checks the client's name plus `answers.opposingParties` and `answers.othersInvolved` (`enteredNames`) against the firm's active entries. It runs in one transaction: lock the firm row `FOR SHARE`, lock the submission `FOR UPDATE`, match, reconcile, set `conflict_status` and `conflict_checked_at = clock_timestamp()`. Lock order is firm, then submission; keep it in new code that takes both.
+- Reconciling against the current (not superseded) matches, keyed on (record, entered name): a match found again is kept as it is, resolution included; one not found again gets `superseded_at` (never deleted); a new one is inserted unresolved. A match that disappears and comes back is a new, unresolved row.
+- `conflict_status`: `clear` (no current matches), `review_needed` (any current match unresolved), `resolved` (all resolved, including `decline`). `failed` is set by `onFailed` after the last attempt, only if the submission is still `pending` and no newer check is queued; nothing else is touched.
+- An `authorized` submission with a new match goes back to `conflict_review` via `REOPEN_FOR_CONFLICTS` (system actor, metadata `matchIds`). No other status changes: a new match on `drafted` or `certified` only sets `review_needed`.
+- Idempotent: running it again with nothing changed only moves `conflict_checked_at`.
+- `POST /submissions/:id/conflicts/check` (lawyer only, F12): 202 `{ jobId }`. It enqueues the job and sets `pending` in one transaction; if a check is already pending or running it returns that job's ID and changes nothing. Any status may be re-checked.
+- PRI-28 (resolve) must recompute `conflict_status` the same way (`review_needed` → `resolved` once every current match is resolved) and ignore superseded matches.
+- `recheckNeeded` (`recheckNeeded()` in `ConflictCheck.kt`) is on `SubmissionSummary` and `SubmissionDetail`: true when `conflict_checked_at < firm.conflict_list_updated_at` and no check is pending. Never checked is false.
+- Tests: `ConflictCheckIntegrationTest` runs the handler directly (`conflictCheck.handle(Job(...))`) or through a `JobWorker` with short timings. A worker started in a test also runs any pending `conflict_check` jobs left by earlier tests.
 - The Excel import (PRI-24) should reuse `applyConflictRecordBody`'s rules (or `ConflictRecordValues`) so imported and hand-entered rows validate the same way.
 
 ## Public intake
@@ -205,7 +220,7 @@ Conflict status: `pending`, `clear`, `review_needed`, `resolved`, `failed`.
 - `GET /submissions`: the firm's submissions, newest first (`created_at DESC, id DESC`), keyset-paginated (`limit` 1–100, default 25). Filters `status`, `conflictStatus`, `assignedTo`, `matterType`, combinable. Items are summaries only (`SubmissionSummary`): never answers or other intake content.
 - `GET /submissions/:id`: `SubmissionDetail` with client info, answers, attachments (metadata and `scanStatus`, never `storage_key` or URLs), all conflict matches (superseded ones carry `supersededAt`) with the matched record, the latest authorization, and draft metadata (no draft text; `certifiedAt` once certified).
 - The list query (`listQuery`) must keep using `submission_firm_created_idx` / `submission_queue_idx`; `SubmissionQueuePlanIntegrationTest` checks it with EXPLAIN. Re-run it if you change the query or those indexes.
-- PRI-25 adds `recheckNeeded` to `SubmissionSummary` and `SubmissionDetail`.
+- Both carry `recheckNeeded` (PRI-25, see "Conflict check"). The list reads the firm's `conflict_list_updated_at` once per page instead of joining `firm`, so the query plan is unchanged.
 
 ### Status-to-endpoint matrix (LLD §9.2)
 

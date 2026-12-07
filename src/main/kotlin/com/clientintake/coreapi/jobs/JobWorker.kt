@@ -1,5 +1,6 @@
 package com.clientintake.coreapi.jobs
 
+import com.clientintake.coreapi.db.jooq.enums.JobStatus
 import io.micronaut.context.annotation.Factory
 import io.micronaut.context.annotation.Value
 import jakarta.annotation.PreDestroy
@@ -158,6 +159,10 @@ class JobWorker(
     private fun claimNext(): Job? {
         if (registry.isEmpty()) return null
         return try {
+            queue.failExpired(dsl, registry.keys).forEach { job ->
+                log.warn("Job {} ({}) failed attempt {}: {}", job.id, job.type, job.attempt, LEASE_EXPIRED)
+                notifyFailed(job)
+            }
             queue.claim(dsl, registry.keys, workerId, settings.lease)
         } catch (e: Exception) {
             if (!stopping) log.warn("Could not claim a job: {}", e.javaClass.simpleName)
@@ -178,20 +183,29 @@ class JobWorker(
                 UNEXPECTED_ERROR
             }
         try {
-            val recorded =
+            val status =
                 if (errorCode == null) {
-                    queue.succeed(dsl, job, workerId)
+                    JobStatus.SUCCEEDED.takeIf { queue.succeed(dsl, job, workerId) }
                 } else {
                     queue.fail(dsl, job, workerId, errorCode, settings.retryDelay(job.attempt))
                 }
             when {
-                !recorded -> log.warn("Job {} ({}) result discarded: no longer held by this worker", job.id, job.type)
+                status == null -> log.warn("Job {} ({}) result discarded: no longer held by this worker", job.id, job.type)
                 errorCode == null -> log.info("Job {} ({}) succeeded on attempt {}", job.id, job.type, job.attempt)
                 else -> log.warn("Job {} ({}) failed attempt {}: {}", job.id, job.type, job.attempt, errorCode)
             }
+            if (status == JobStatus.FAILED) notifyFailed(job)
         } catch (e: Exception) {
             // The lease expires and another worker retries the job.
             log.warn("Could not record the result of job {}: {}", job.id, e.javaClass.simpleName)
+        }
+    }
+
+    private fun notifyFailed(job: Job) {
+        try {
+            registry.getValue(job.type).onFailed(job)
+        } catch (e: Exception) {
+            log.warn("Job {} ({}) onFailed threw {}", job.id, job.type, e.javaClass.name)
         }
     }
 
@@ -207,5 +221,6 @@ class JobWorker(
 
     companion object {
         const val UNEXPECTED_ERROR = "UNEXPECTED_ERROR"
+        const val LEASE_EXPIRED = "LEASE_EXPIRED"
     }
 }

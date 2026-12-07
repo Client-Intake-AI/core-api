@@ -62,6 +62,18 @@ class JobQueue {
             ?.value1()
     }
 
+    /** The ID of the pending or running job of [type] for [entityId], or null when there is none. */
+    fun activeJob(
+        dsl: DSLContext,
+        type: String,
+        entityId: UUID,
+    ): UUID? =
+        dsl
+            .select(JOB.ID)
+            .from(JOB)
+            .where(JOB.TYPE.eq(type), JOB.ENTITY_ID.eq(entityId), JOB.STATUS.`in`(ACTIVE))
+            .fetchOne(JOB.ID)
+
     fun stats(dsl: DSLContext): QueueStats {
         fun count(status: JobStatus) = DSL.count().filterWhere(JOB.STATUS.eq(status))
         val row =
@@ -73,9 +85,30 @@ class JobQueue {
     }
 
     /**
+     * Marks failed (`LEASE_EXPIRED`) the running jobs of [types] whose lease expired on their last attempt (their
+     * worker crashed), and returns them so the worker can run [JobHandler.onFailed].
+     */
+    internal fun failExpired(
+        dsl: DSLContext,
+        types: Collection<String>,
+    ): List<Job> =
+        dsl
+            .update(JOB)
+            .set(JOB.STATUS, JobStatus.FAILED)
+            .set(JOB.ERROR_CODE, JobWorker.LEASE_EXPIRED)
+            .setNull(JOB.LOCKED_BY)
+            .setNull(JOB.LOCKED_UNTIL)
+            .set(JOB.FINISHED_AT, DSL.currentOffsetDateTime())
+            .where(JOB.TYPE.`in`(types))
+            .and(leaseExpired())
+            .and(JOB.ATTEMPTS.ge(JOB.MAX_ATTEMPTS))
+            .returningResult(JOB.ID, JOB.TYPE, JOB.ENTITY_ID, JOB.ATTEMPTS)
+            .fetch { Job(it.value1()!!, it.value2()!!, it.value3()!!, it.value4()!!) }
+
+    /**
      * Claims the next due job of one of [types] for [workerId], leased for [lease]. Skips rows other workers have
      * locked, so two workers never claim the same job. Also takes over jobs whose lease expired (their worker
-     * crashed); one that has used all its attempts is marked failed with `LEASE_EXPIRED` instead.
+     * crashed) and that have attempts left; [failExpired] handles the ones that don't.
      */
     internal fun claim(
         dsl: DSLContext,
@@ -85,19 +118,7 @@ class JobQueue {
     ): Job? =
         dsl.transactionResult { config ->
             val tx = DSL.using(config)
-            val expired = JOB.STATUS.eq(JobStatus.RUNNING).and(JOB.LOCKED_UNTIL.lt(DSL.currentOffsetDateTime()))
-            tx
-                .update(JOB)
-                .set(JOB.STATUS, JobStatus.FAILED)
-                .set(JOB.ERROR_CODE, "LEASE_EXPIRED")
-                .setNull(JOB.LOCKED_BY)
-                .setNull(JOB.LOCKED_UNTIL)
-                .set(JOB.FINISHED_AT, DSL.currentOffsetDateTime())
-                .where(JOB.TYPE.`in`(types))
-                .and(expired)
-                .and(JOB.ATTEMPTS.ge(JOB.MAX_ATTEMPTS))
-                .execute()
-
+            val expired = leaseExpired().and(JOB.ATTEMPTS.lt(JOB.MAX_ATTEMPTS))
             val next =
                 tx
                     .select(JOB.ID)
@@ -155,14 +176,18 @@ class JobQueue {
             .whereHeldBy(job, workerId)
             .execute() == 1
 
-    /** Schedules a retry after [backoff], or marks the job failed once it has used all its attempts. */
+    /**
+     * Schedules a retry after [backoff], or marks the job failed once it has used all its attempts. Returns the new
+     * status (`pending` for a retry, `failed` when no attempts are left), or null when this worker no longer holds
+     * the job.
+     */
     internal fun fail(
         dsl: DSLContext,
         job: Job,
         workerId: String,
         errorCode: String,
         backoff: Duration,
-    ): Boolean {
+    ): JobStatus? {
         val exhausted = JOB.ATTEMPTS.ge(JOB.MAX_ATTEMPTS)
         return dsl
             .update(JOB)
@@ -172,7 +197,9 @@ class JobQueue {
             .set(JOB.FINISHED_AT, DSL.`when`(exhausted, DSL.currentOffsetDateTime()))
             .unlock()
             .whereHeldBy(job, workerId)
-            .execute() == 1
+            .returningResult(JOB.STATUS)
+            .fetchOne()
+            ?.value1()
     }
 
     /** Returns an unfinished job to the queue to run again now, without counting the attempt (graceful shutdown). */
@@ -189,6 +216,8 @@ class JobQueue {
             .unlock()
             .whereHeldBy(job, workerId)
             .execute() == 1
+
+    private fun leaseExpired() = JOB.STATUS.eq(JobStatus.RUNNING).and(JOB.LOCKED_UNTIL.lt(DSL.currentOffsetDateTime()))
 
     private fun org.jooq.UpdateSetMoreStep<*>.unlock() = setNull(JOB.LOCKED_BY).setNull(JOB.LOCKED_UNTIL)
 
