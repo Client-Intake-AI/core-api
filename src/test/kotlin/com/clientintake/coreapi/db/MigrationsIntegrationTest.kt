@@ -40,7 +40,7 @@ class MigrationsIntegrationTest {
         postgres.connect().use { connection ->
             migrate(connection)
             assertEquals(p0Tables, appTables(connection))
-            assertEquals(13, enumTypes(connection).size)
+            assertEquals(14, enumTypes(connection).size)
 
             rollbackAll(connection)
             assertEquals(emptySet<String>(), appTables(connection))

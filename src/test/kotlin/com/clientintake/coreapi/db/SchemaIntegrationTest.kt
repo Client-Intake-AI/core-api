@@ -60,7 +60,7 @@ class SchemaIntegrationTest {
             "app_user" to "id firm_id name email role lso_number? created_at firebase_uid disabled_at?",
             "submission" to
                 "id firm_id matter_type client_name client_email client_phone? answers answers_schema_version " +
-                "disclaimer_acknowledged_at status conflict_status conflict_checked_at? assigned_to? created_at",
+                "disclaimer_acknowledged_at status conflict_status conflict_checked_at? assigned_to? created_at decline_reason?",
             "attachment" to "id firm_id submission_id? storage_key filename mime size scan_status created_at",
             "conflict_import" to "id firm_id uploaded_by filename rows_added rows_updated rows_failed created_at",
             "conflict_record" to
@@ -207,6 +207,7 @@ class SchemaIntegrationTest {
         "submission, matter_type",
         "submission, status",
         "submission, conflict_status",
+        "submission, decline_reason",
         "attachment, scan_status",
         "conflict_record, entity_type",
         "conflict_record, relationship",
@@ -242,6 +243,9 @@ class SchemaIntegrationTest {
                 "conflict_matched_on" to "name alias",
                 "draft_status" to "queued running completed failed",
                 "job_status" to "pending running succeeded failed",
+                "decline_reason" to
+                    "conflict_of_interest outside_practice_area limitation_period_expired insufficient_merit " +
+                    "duplicate_submission other",
             ).mapValues { it.value.split(" ") }
 
         val actual =
@@ -384,6 +388,18 @@ class SchemaIntegrationTest {
         assertSqlState("23514") { certify("false, true") }
         certify("true, true")
         assertSqlState("23505") { certify("true, true") }
+    }
+
+    @Test
+    fun `a submission has a decline reason exactly when it is declined`() {
+        val firm = fixtures.firm()
+        val submission = fixtures.submission(firm)
+
+        assertSqlState("23514") { execute("UPDATE submission SET status = 'declined' WHERE id = '$submission'") }
+        assertSqlState("23514") { execute("UPDATE submission SET decline_reason = 'other' WHERE id = '$submission'") }
+        assertDoesNotThrow {
+            execute("UPDATE submission SET status = 'declined', decline_reason = 'duplicate_submission' WHERE id = '$submission'")
+        }
     }
 
     @Test
