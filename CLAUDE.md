@@ -129,7 +129,18 @@ Built in PRI-13 (`auth/`).
 - `jobQueue.stats(dsl)` returns queue depth (pending), running, and failed counts for monitoring (PRI-21).
 - `WORKER_CONCURRENCY` (default 4) sets jobs per worker process. Finished jobs stay in the table; there's no clean-up yet.
 - Tests: `JobQueueIntegrationTest` builds `JobWorker` directly against a Testcontainers Postgres with short timings. Give each test its own job type.
-- Job types in use: `conflict_check` (`CONFLICT_CHECK_JOB` in `conflicts/ConflictCheck.kt`, entity = submission), enqueued by public intake. Its handler is PRI-25; until it exists these jobs stay `pending` and run once it is deployed.
+- Job types in use: `conflict_check` (`CONFLICT_CHECK_JOB` in `conflicts/ConflictCheck.kt`, entity = submission), enqueued by public intake. Its handler is PRI-25 (it uses the matching engine, see "Conflict matching"); until it exists these jobs stay `pending` and run once it is deployed.
+
+## Conflict matching
+
+`conflicts/ConflictMatcher.kt` (PRI-9) is the matching engine: pure, no database or HTTP. The check job (PRI-25) loads the data, calls it, and stores the results.
+
+- Inject `ConflictMatcher` (bean: `TokenOverlapConflictMatcher`). `match(enteredNames, records)` takes the names to check (the client's `fullName` plus `answers.opposingParties` and `answers.othersInvolved`, which are already lists) and the firm's **active** entries as `ConflictCandidate(id, name, aliases)`. Filter out soft-deleted entries before calling; the engine doesn't see `deleted_at`.
+- It returns `ConflictMatchResult(enteredName, recordId, risk, matchedOn)` using the jOOQ enums `ConflictRisk` (`exact`/`possible`) and `ConflictMatchedOn` (`name`/`alias`), ready for `conflict_match`. One result per (entered name, record): the best of the record's name and aliases (exact over possible, name over alias on a tie). Entered names that normalize the same are checked once.
+- Rules, as in the prototype: identical normalized names are `exact`; containment (plain substring, so "Crest" hits "Crestline") or a shared token of 4+ characters is `possible`. Names or aliases that normalize to "" are skipped.
+- `normalizeName` lower-cases, folds accents, turns punctuation into spaces, drops legal suffixes anywhere in the name (`LEGAL_SUFFIXES`), and collapses whitespace. Non-Latin letters are kept. Use it to fill `conflict_record.normalized_name` (PRI-19, PRI-24) so the import upsert key matches what the engine compares.
+- `PrototypeRegressionTest` pins the prototype's results for its four seed records. A rule change that alters them must say so in the PR.
+- `ConflictMatchResult.toString()` leaves out the entered name (client data). Keep it that way.
 
 ## Public intake
 
