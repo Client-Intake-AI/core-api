@@ -76,6 +76,9 @@ class SchemaIntegrationTest {
                 "error_code? created_at",
             "certification" to "id draft_id lawyer_id lso_number facts_verified law_confirmed created_at",
             "audit_log" to "id firm_id actor_id? action entity entity_id metadata created_at",
+            "job" to
+                "id type entity_id status attempts max_attempts run_at locked_by? locked_until? error_code? " +
+                "created_at finished_at?",
         ).mapValues { (_, columns) -> columns.split(" ").toSet() }
 
     @Test
@@ -212,6 +215,7 @@ class SchemaIntegrationTest {
         "conflict_match, resolution",
         "conflict_match, matched_on",
         "draft, status",
+        "job, status",
     )
     fun `invalid enum values are rejected`(
         table: String,
@@ -237,6 +241,7 @@ class SchemaIntegrationTest {
                 "conflict_resolution" to "no-conflict consent decline",
                 "conflict_matched_on" to "name alias",
                 "draft_status" to "queued running completed failed",
+                "job_status" to "pending running succeeded failed",
             ).mapValues { it.value.split(" ") }
 
         val actual =

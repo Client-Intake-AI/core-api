@@ -32,6 +32,7 @@ class MigrationsIntegrationTest {
             "draft",
             "certification",
             "audit_log",
+            "job",
         )
 
     @Test
@@ -39,7 +40,7 @@ class MigrationsIntegrationTest {
         postgres.connect().use { connection ->
             migrate(connection)
             assertEquals(p0Tables, appTables(connection))
-            assertEquals(12, enumTypes(connection).size)
+            assertEquals(13, enumTypes(connection).size)
 
             rollbackAll(connection)
             assertEquals(emptySet<String>(), appTables(connection))
