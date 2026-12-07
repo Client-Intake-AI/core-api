@@ -30,14 +30,29 @@ class Fixtures(
             .fetchSingle()
             .value1()!!
 
-    fun lawyer(firmId: UUID): UUID =
+    fun lawyer(
+        firmId: UUID,
+        firebaseUid: String = UUID.randomUUID().toString(),
+    ): UUID = user(firmId, UserRole.LAWYER, firebaseUid)
+
+    fun staff(
+        firmId: UUID,
+        firebaseUid: String = UUID.randomUUID().toString(),
+    ): UUID = user(firmId, UserRole.STAFF, firebaseUid)
+
+    private fun user(
+        firmId: UUID,
+        role: UserRole,
+        firebaseUid: String,
+    ): UUID =
         dsl
             .insertInto(APP_USER)
             .set(APP_USER.FIRM_ID, firmId)
-            .set(APP_USER.NAME, "Test Lawyer")
+            .set(APP_USER.NAME, if (role == UserRole.LAWYER) "Test Lawyer" else "Test Staff")
             .set(APP_USER.EMAIL, "${UUID.randomUUID()}@example.test")
-            .set(APP_USER.ROLE, UserRole.LAWYER)
-            .set(APP_USER.LSO_NUMBER, "12345A")
+            .set(APP_USER.ROLE, role)
+            .set(APP_USER.LSO_NUMBER, if (role == UserRole.LAWYER) "12345A" else null)
+            .set(APP_USER.FIREBASE_UID, firebaseUid)
             .returningResult(APP_USER.ID)
             .fetchSingle()
             .value1()!!

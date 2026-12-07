@@ -9,3 +9,8 @@ services:
       POSTGRES_PASSWORD: core_api
     ports:
       - "5432:5432"
+  # Local sign-in without a real Firebase project (see FIREBASE_AUTH_EMULATOR_HOST in .env.example).
+  firebase-auth:
+    build: docker/firebase-auth-emulator
+    ports:
+      - "9099:9099"

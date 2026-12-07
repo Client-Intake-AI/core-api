@@ -16,7 +16,7 @@ No gRPC to the browser. No GraalVM native image for P0.
 
 JDK 25 is required: the Micronaut 5 Gradle plugin won't run on older JDKs. Local builds, CI, and the Docker base image (`eclipse-temurin:25-jre`) all use it.
 
-**Auth:** Firebase Authentication. The browser signs in with the Firebase JS SDK and sends the ID token as `Authorization: Bearer <token>`. core-api verifies it with the Firebase Admin SDK and maps the `uid` to a local `app_user` row. Firm, role, and LSO number live in core-api's database, not in Firebase claims. Reference for the Firebase setup: https://github.com/PrinceMinhas/swift-page-backend (a Node/Express app; port the pattern, don't copy the code; details in PRI-13).
+**Auth:** Firebase Authentication. The browser signs in with the Firebase JS SDK and sends the ID token as `Authorization: Bearer <token>`. core-api verifies it with the Firebase Admin SDK and maps the `uid` to a local `app_user` row. Firm, role, and LSO number live in core-api's database, not in Firebase claims. See "Auth" below.
 
 ## Commands
 
@@ -26,6 +26,7 @@ JDK 25 is required: the Micronaut 5 Gradle plugin won't run on older JDKs. Local
 - Run worker locally: `docker compose up -d && set -a && . ./.env && set +a && ./gradlew runWorker` (first time: `cp .env.example .env`)
 - Apply migrations locally: `docker compose up -d && set -a && . ./.env && set +a && ./gradlew migrate`
 - Seed the P0 firm (idempotent, run after migrate): `./gradlew seed --args="<firm name>"` (same env as migrate)
+- Create or disable a firm user (Firebase + `app_user`): `./gradlew provisionUser --args="create --email=a@firm.test --name='Jane Doe' --role=lawyer --lso-number=12345A"` or `--args="disable --email=a@firm.test"`. Prints the temporary password once. Same env as the API.
 - Regenerate jOOQ classes: `./gradlew generateJooq`. Runs automatically before compiling, whenever the changelog changes.
 
 Docker is needed to compile, not just for integration tests: jOOQ codegen starts a Testcontainers Postgres.
@@ -88,6 +89,18 @@ These cut across every ticket. Breaking one is a bug even if the ticket's tests 
 - UUID primary keys. `timestamptz` in UTC. `firm_id` on every firm-owned table (directly or via `submission`).
 - Use enums or check constraints for status fields, so the database rejects bad values.
 - Soft delete (`deleted_at`) for conflict entries. Authorizations, certifications, and audit events are never deleted.
+
+## Auth
+
+Built in PRI-13 (`auth/`).
+
+- Secure by default (Micronaut Security). Only `/health`, `/ready`, and `/public/**` are anonymous, listed in `micronaut.security.intercept-url-map` in `application.properties`. Every firm-side controller is annotated `@Secured(SecurityRule.IS_AUTHENTICATED)`; never use `IS_ANONYMOUS` outside `/public`.
+- `BearerTokenAuthenticationFetcher` verifies the token through `TokenVerifier` (`FirebaseTokenVerifier` checks revocation and `email_verified`), then loads the active `app_user` (`firebase_uid` match, `disabled_at IS NULL`). Any failure is 401 `UNAUTHENTICATED`.
+- In a handler, declare a `user: CurrentUser` parameter (id, firmId, role, lsoNumber). Use `dsl.fetchFirmOwned(TABLE, TABLE.ID, TABLE.FIRM_ID, id, user)` to load a firm-owned row (404 missing, 403 other firm) and `user.requireLawyer()` for lawyer-only actions. Comparing the submitted LSO number is the guard's job (PRI-26).
+- Handlers that touch the database are `@ExecuteOn(TaskExecutors.BLOCKING)`. The `DSLContext` bean comes from `micronaut-jooq`.
+- Config: `FIREBASE_PROJECT_ID` and `FIREBASE_SERVICE_ACCOUNT` (base64 service account JSON). `FIREBASE_AUTH_EMULATOR_HOST` switches to the Auth emulator (`firebase-auth` in `compose.yaml`, built from `docker/firebase-auth-emulator`); the API accepts it only in the `dev` or `test` Micronaut environment, because the emulator accepts forged tokens.
+- Tests: Micronaut tests get `FakeTokenVerifier` (`Bearer valid-<uid>` is accepted; `expired`, `revoked`, anything else refused). Create users with `Fixtures.lawyer(firm, uid)` / `Fixtures.staff(firm, uid)`. `FirebaseEmulatorIntegrationTest` is the only test that runs the real Admin SDK, against the emulator.
+- Users are created and disabled only through `provisionUser` (`UserProvisioning`): a user exists in both Firebase and `app_user`, or in neither.
 
 ## Audit log
 

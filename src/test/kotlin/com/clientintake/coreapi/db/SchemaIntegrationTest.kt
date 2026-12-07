@@ -57,7 +57,7 @@ class SchemaIntegrationTest {
     private val expectedColumns =
         mapOf(
             "firm" to "id name conflict_list_updated_at? created_at",
-            "app_user" to "id firm_id name email role lso_number? created_at",
+            "app_user" to "id firm_id name email role lso_number? created_at firebase_uid disabled_at?",
             "submission" to
                 "id firm_id matter_type client_name client_email client_phone? answers answers_schema_version " +
                 "disclaimer_acknowledged_at status conflict_status conflict_checked_at? assigned_to? created_at",
@@ -192,7 +192,9 @@ class SchemaIntegrationTest {
         val firm = fixtures.firm()
         assertSqlState("23502") { execute("INSERT INTO firm (name) VALUES (NULL)") }
         assertSqlState("23502") {
-            execute("INSERT INTO app_user (firm_id, name, email, role) VALUES ('$firm', 'Staff', NULL, 'staff')")
+            execute(
+                "INSERT INTO app_user (firm_id, name, email, role, firebase_uid) VALUES ('$firm', 'Staff', NULL, 'staff', 'uid-null-email')",
+            )
         }
     }
 
@@ -301,12 +303,27 @@ class SchemaIntegrationTest {
 
         fun insertUser(role: String) =
             execute(
-                "INSERT INTO app_user (firm_id, name, email, role) " +
-                    "VALUES ('$firm', 'User', '${UUID.randomUUID()}@example.test', '$role')",
+                "INSERT INTO app_user (firm_id, name, email, role, firebase_uid) " +
+                    "VALUES ('$firm', 'User', '${UUID.randomUUID()}@example.test', '$role', '${UUID.randomUUID()}')",
             )
 
         assertSqlState("23514") { insertUser("lawyer") }
         assertDoesNotThrow { insertUser("staff") }
+    }
+
+    @Test
+    fun `every user has a firebase uid and no two users share one`() {
+        val firm = fixtures.firm()
+
+        fun insertUser(uid: String?) =
+            execute(
+                "INSERT INTO app_user (firm_id, name, email, role, firebase_uid) " +
+                    "VALUES ('$firm', 'User', '${UUID.randomUUID()}@example.test', 'staff', ${uid?.let { "'$it'" } ?: "NULL"})",
+            )
+
+        assertSqlState("23502") { insertUser(null) }
+        insertUser("shared-uid")
+        assertSqlState("23505") { insertUser("shared-uid") }
     }
 
     @Test

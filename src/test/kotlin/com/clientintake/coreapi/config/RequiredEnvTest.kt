@@ -26,6 +26,21 @@ class RequiredEnvTest {
     }
 
     @Test
+    fun `api needs the firebase project and service account`() {
+        assertEquals(
+            listOf("FIREBASE_PROJECT_ID", "FIREBASE_SERVICE_ACCOUNT"),
+            missingEnv(API_REQUIRED_ENV, fullEnv - "FIREBASE_PROJECT_ID" - "FIREBASE_SERVICE_ACCOUNT"),
+        )
+    }
+
+    @Test
+    fun `the service account is optional only when the auth emulator is used`() {
+        val env = fullEnv - "FIREBASE_SERVICE_ACCOUNT" + ("FIREBASE_AUTH_EMULATOR_HOST" to "localhost:9099")
+
+        assertEquals(emptyList<String>(), missingEnv(API_REQUIRED_ENV, env))
+    }
+
+    @Test
     fun `message names each missing variable and points to env example`() {
         assertEquals(
             "Missing required environment variables: DATABASE_URL, DATABASE_PASSWORD. See .env.example.",

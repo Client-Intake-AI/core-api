@@ -4,3 +4,5 @@ databaseChangeLog:
       file: db/changelog/0001-p0-schema.sql
   - include:
       file: db/changelog/0002-audit-log-append-only.sql
+  - include:
+      file: db/changelog/0003-app-user-firebase-auth.sql
