@@ -71,7 +71,7 @@ These cut across every ticket. Breaking one is a bug even if the ticket's tests 
   - From a handler, throw `ApiException(status, code, message, fields)`; `fields` (a list of `FieldError`) gives per-field 422 errors. Never echo submitted values in messages.
   - 401 unauthenticated · 403 other firm or wrong role · 404 not found · 409 `INVALID_STATE` / `MATTER_DECLINED` / conflicts · 422 validation or `PRECONDITION_FAILED` (with per-field errors when relevant) · 429 rate limited.
 - Async work returns 202 with the ID of the thing being created (draft, conflict re-run).
-- Lists use keyset cursor pagination: `?limit=&cursor=` in, `{ "items": [...], "nextCursor": "..." }` out (`nextCursor` omitted on the last page). The cursor is opaque base64url of the sort key; see `QueueCursor` in `submission/SubmissionQueries.kt`.
+- Lists use keyset cursor pagination: `?limit=&cursor=` in, `{ "items": [...], "nextCursor": "..." }` out (`nextCursor` omitted on the last page). The cursor is opaque base64url of the sort key; see `QueueCursor` in `submission/SubmissionQueries.kt`. When the sort key is client data (e.g. a name), the cursor holds only the last row's ID and the query reads its sort key from that row, within the firm (see `ConflictListQuery` in `conflicts/ConflictList.kt`): names never travel in URLs.
 - Query parameters are camelCase like JSON fields (`conflictStatus`, `assignedTo`); enum values are the database literals. Bind them as `String?` and parse by hand so a bad value is 422 `VALIDATION_FAILED` (per-parameter `fields`) rather than a 400 binding error.
 - Micronaut Serde omits null **and empty** values by default (`NON_EMPTY`). A response type with a list field must be annotated `@JsonInclude(JsonInclude.Include.NON_NULL)`, or `[]` disappears from the JSON.
 - Every endpoint has OpenAPI annotations. The generated spec is the contract with `core-web-app`; don't break it without saying so in the PR.
@@ -99,7 +99,7 @@ Built in PRI-13 (`auth/`).
 
 - Secure by default (Micronaut Security). Only `/health`, `/ready`, and `/public/**` are anonymous, listed in `micronaut.security.intercept-url-map` in `application.properties`. Every firm-side controller is annotated `@Secured(SecurityRule.IS_AUTHENTICATED)`; never use `IS_ANONYMOUS` outside `/public`.
 - `BearerTokenAuthenticationFetcher` verifies the token through `TokenVerifier` (`FirebaseTokenVerifier` checks revocation and `email_verified`), then loads the active `app_user` (`firebase_uid` match, `disabled_at IS NULL`). Any failure is 401 `UNAUTHENTICATED`.
-- In a handler, declare a `user: CurrentUser` parameter (id, firmId, role, lsoNumber). Use `dsl.fetchFirmOwned(TABLE, TABLE.ID, TABLE.FIRM_ID, id, user)` to load a firm-owned row (404 missing, 403 other firm) and `user.requireLawyer()` for lawyer-only actions. Comparing the submitted LSO number is the guard's job (PRI-26).
+- In a handler, declare a `user: CurrentUser` parameter (id, firmId, role, lsoNumber). Use `dsl.fetchFirmOwned(TABLE, TABLE.ID, TABLE.FIRM_ID, id, user)` to load a firm-owned row (404 missing, 403 other firm) and `user.requireLawyer()` for lawyer-only actions (`user.requireAnyRole(roles)` for other role limits). Comparing the submitted LSO number is the guard's job (PRI-26).
 - Handlers that touch the database are `@ExecuteOn(TaskExecutors.BLOCKING)`. The `DSLContext` bean comes from `micronaut-jooq`.
 - Config: `FIREBASE_PROJECT_ID` and `FIREBASE_SERVICE_ACCOUNT` (base64 service account JSON). `FIREBASE_AUTH_EMULATOR_HOST` switches to the Auth emulator (`firebase-auth` in `compose.yaml`, built from `docker/firebase-auth-emulator`); the API accepts it only in the `dev` or `test` Micronaut environment, because the emulator accepts forged tokens.
 - Tests: Micronaut tests get `FakeTokenVerifier` (`Bearer valid-<uid>` is accepted; `expired`, `revoked`, anything else refused). Create users with `Fixtures.lawyer(firm, uid)` / `Fixtures.staff(firm, uid)`. `FirebaseEmulatorIntegrationTest` is the only test that runs the real Admin SDK, against the emulator.
@@ -111,7 +111,8 @@ Built in PRI-13 (`auth/`).
 
 - Call `auditLog.record(tx, actor, action, entity, entityId, metadata)` with the `DSLContext` of the transaction making the change (`dsl.transaction { cfg -> val tx = DSL.using(cfg); ... }`). `AuditActor(firmId, userId)` takes `userId = null` for system actions (worker, public intake).
 - Actions are the `AuditAction` enum. The database also checks them (`audit_log_known_action`). To add an action, add the constant and a new changeset that drops and re-creates that constraint with the full list.
-- Metadata keys must be in `AUDIT_METADATA_KEYS`. Values must be UUIDs, integers, booleans, or jOOQ enums; strings are refused so client data can't get in. Add a key only if its value can never hold client data.
+- Metadata keys must be in `AUDIT_METADATA_KEYS`. Values must be UUIDs, integers, booleans, jOOQ enums, enums implementing `AuditName` (code-defined names such as field names), or lists of those; strings are refused so client data can't get in. Add a key only if its value can never hold client data.
+- Change events list the changed fields' JSON names under `changedFields` (e.g. `ConflictRecordField`), never the values.
 - Triggers reject UPDATE, DELETE, and TRUNCATE on `audit_log` (SQLState `42501`), even for the table owner.
 - `auditLog.eventsFor(dsl, firmId, entity, entityId)` lists an entity's events, oldest first. It is internal: no endpoint exposes it yet.
 
@@ -141,6 +142,19 @@ Built in PRI-13 (`auth/`).
 - `normalizeName` lower-cases, folds accents, turns punctuation into spaces, drops legal suffixes anywhere in the name (`LEGAL_SUFFIXES`), and collapses whitespace. Non-Latin letters are kept. Use it to fill `conflict_record.normalized_name` (PRI-19, PRI-24) so the import upsert key matches what the engine compares.
 - `PrototypeRegressionTest` pins the prototype's results for its four seed records. A rule change that alters them must say so in the PR.
 - `ConflictMatchResult.toString()` leaves out the entered name (client data). Keep it that way.
+
+## Conflict list
+
+`conflicts/ConflictList.kt`, `ConflictListController.kt`, `ConflictRecordInput.kt` (PRI-19). Any signed-in firm user.
+
+- `GET /conflicts`: the firm's entries by `lower(name), id`, keyset-paginated (`limit` 1–100, default 25; the cursor is the last entry's ID). `q` matches part of the name (also accent- and suffix-folded, via `normalized_name`) or of any alias, case-insensitive; LIKE wildcards match literally. Filters `relationship`, `matterStatus`; deleted entries only with `includeDeleted=true`.
+- `POST /conflicts` (201), `PATCH /conflicts/:id` (200), `DELETE /conflicts/:id` (204). Bodies are bound as `JsonNode` and validated by `applyConflictRecordBody`, so PATCH tells an absent field (unchanged) from `null` (cleared), and type errors are 422 per field, not 400. Unknown fields are refused. Text is trimmed; blank counts as absent.
+- Every change runs in one transaction that first sets `firm.conflict_list_updated_at = clock_timestamp()` (locking the firm row until commit), then writes the entry and one audit event (`conflict_record_created`/`_updated`/`_deleted`, metadata `changedFields`). A PATCH that changes nothing and a second DELETE write nothing. Changes never re-run checks (LLD §8.5).
+- `normalized_name` is always written from `normalizeName(name)`. A name that normalizes to "" is refused (it could never match).
+- A duplicate active entry (same normalized name, relationship, and file number, missing file numbers equal) is 409 `DUPLICATE_ENTRY`, raised from the `conflict_record_active_key` unique index. A deleted entry can't be edited (409 `INVALID_STATE`) and can be re-added.
+- Who may edit is an open decision: `CONFLICT_LIST_EDITOR_ROLES` (all roles for now) is the one place to narrow it.
+- The check job (PRI-25) loads candidates with `conflictList.activeCandidates(tx, firmId)`, which excludes deleted entries. To avoid missing a concurrent list change, the job should lock the firm row `FOR SHARE` before reading the list and set `conflict_checked_at` while holding it: it then either sees the change or is older than `conflict_list_updated_at`.
+- The Excel import (PRI-24) should reuse `applyConflictRecordBody`'s rules (or `ConflictRecordValues`) so imported and hand-entered rows validate the same way.
 
 ## Public intake
 

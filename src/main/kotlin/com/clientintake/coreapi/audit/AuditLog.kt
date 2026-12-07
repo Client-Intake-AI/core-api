@@ -4,6 +4,7 @@ import com.clientintake.coreapi.db.jooq.tables.references.AUDIT_LOG
 import jakarta.inject.Singleton
 import org.jooq.DSLContext
 import org.jooq.EnumType
+import org.jooq.Field
 import org.jooq.JSONB
 import org.jooq.impl.DSL
 import java.time.OffsetDateTime
@@ -36,8 +37,9 @@ class AuditLog {
      * Appends one event and returns its ID. Pass the [DSLContext] of the transaction that makes the change being
      * recorded, so the event is committed or rolled back with it.
      *
-     * [metadata] keys must be in [AUDIT_METADATA_KEYS]; values must be UUIDs, integers, booleans, or database enums.
-     * Free text is refused so client data can't reach the log. Throws [IllegalArgumentException] otherwise.
+     * [metadata] keys must be in [AUDIT_METADATA_KEYS]; values must be UUIDs, integers, booleans, database enums,
+     * [AuditName] enums, or lists of those. Free text is refused so client data can't reach the log.
+     * Throws [IllegalArgumentException] otherwise.
      */
     fun record(
         tx: DSLContext,
@@ -93,9 +95,17 @@ class AuditLog {
     private fun metadataJson(metadata: Map<String, Any>) =
         DSL.jsonbObject(
             metadata.map { (key, value) ->
-                DSL.jsonEntry(key, if (value is EnumType) DSL.value(value.literal) else DSL.value(value))
+                DSL.jsonEntry(key, jsonValue(value))
             },
         )
+
+    private fun jsonValue(value: Any): Field<*> =
+        when (value) {
+            is List<*> -> DSL.jsonbArray(value.map { jsonValue(it!!) })
+            is EnumType -> DSL.value(value.literal)
+            is AuditName -> DSL.value(value.auditName)
+            else -> DSL.value(value)
+        }
 }
 
 /** Rejects keys outside [AUDIT_METADATA_KEYS] and values that could carry free text. Messages name keys only. */
@@ -103,8 +113,11 @@ internal fun validateAuditMetadata(metadata: Map<String, Any>) {
     val unknown = metadata.keys - AUDIT_METADATA_KEYS
     require(unknown.isEmpty()) { "Audit metadata keys not allowed: ${unknown.sorted()}" }
     metadata.forEach { (key, value) ->
-        require(value is UUID || value is Int || value is Long || value is Boolean || value is EnumType) {
-            "Audit metadata '$key' must be a UUID, integer, boolean, or database enum, not ${value::class.simpleName}"
+        require(isAuditScalar(value) || (value is List<*> && value.all { it != null && isAuditScalar(it) })) {
+            "Audit metadata '$key' must be a UUID, integer, boolean, enum, or a list of those, not ${value::class.simpleName}"
         }
     }
 }
+
+private fun isAuditScalar(value: Any) =
+    value is UUID || value is Int || value is Long || value is Boolean || value is EnumType || (value is AuditName && value is Enum<*>)

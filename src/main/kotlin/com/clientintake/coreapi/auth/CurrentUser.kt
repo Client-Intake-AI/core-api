@@ -35,6 +35,11 @@ data class CurrentUser(
         if (role != UserRole.LAWYER) throw ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "This action requires the lawyer role")
     }
 
+    /** For actions limited to some roles (e.g. editing the conflict list). Throws 403 for any other role. */
+    fun requireAnyRole(allowed: Set<UserRole>) {
+        if (role !in allowed) throw ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Your role can't perform this action")
+    }
+
     /**
      * Firm scoping: throws 404 when the resource doesn't exist ([resourceFirmId] null) and 403 when it belongs to
      * another firm. See [fetchFirmOwned] to load and check a row in one step.

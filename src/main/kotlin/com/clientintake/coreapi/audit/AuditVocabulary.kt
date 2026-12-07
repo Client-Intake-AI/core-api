@@ -48,7 +48,7 @@ enum class AuditEntity {
 }
 
 /**
- * The only metadata keys an event may carry. Each one names an ID, a count, or a status: never client data
+ * The only metadata keys an event may carry. Each one names an ID, a count, a status, or field names: never client data
  * (LLD §10). Add a key only if its value can never hold intake content, names, contact details, or draft text.
  */
 val AUDIT_METADATA_KEYS: Set<String> =
@@ -69,4 +69,13 @@ val AUDIT_METADATA_KEYS: Set<String> =
         "rowsAdded",
         "rowsUpdated",
         "rowsFailed",
+        "changedFields",
     )
+
+/**
+ * A name defined in code (such as a field name) that may go into audit metadata, e.g. `changedFields`. Only enums
+ * implementing it are accepted, so the stored text is always one of a fixed set and never client data.
+ */
+interface AuditName {
+    val auditName: String
+}
