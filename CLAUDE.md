@@ -166,7 +166,7 @@ Built in PRI-13 (`auth/`).
 - An `authorized` submission with a new match goes back to `conflict_review` via `REOPEN_FOR_CONFLICTS` (system actor, metadata `matchIds`). No other status changes: a new match on `drafted` or `certified` only sets `review_needed`.
 - Idempotent: running it again with nothing changed only moves `conflict_checked_at`.
 - `POST /submissions/:id/conflicts/check` (lawyer only, F12): 202 `{ jobId }`. It enqueues the job and sets `pending` in one transaction; if a check is already pending or running it returns that job's ID and changes nothing. Any status may be re-checked.
-- PRI-28 (resolve) must recompute `conflict_status` the same way (`review_needed` → `resolved` once every current match is resolved) and ignore superseded matches.
+- Resolve (PRI-28) recomputes `conflict_status` the same way; see "Conflict resolution and authorization".
 - `recheckNeeded` (`recheckNeeded()` in `ConflictCheck.kt`) is on `SubmissionSummary` and `SubmissionDetail`: true when `conflict_checked_at < firm.conflict_list_updated_at` and no check is pending. Never checked is false.
 - Tests: `ConflictCheckIntegrationTest` runs the handler directly (`conflictCheck.handle(Job(...))`) or through a `JobWorker` with short timings. A worker started in a test also runs any pending `conflict_check` jobs left by earlier tests.
 - The Excel import (PRI-24) should reuse `applyConflictRecordBody`'s rules (or `ConflictRecordValues`) so imported and hand-entered rows validate the same way.
@@ -183,6 +183,16 @@ Built in PRI-13 (`auth/`).
 - `IntakeRequest.toString()` hides everything but the matter type. Keep it that way.
 - CAPTCHA and per-IP rate limits are PRI-22. No audit event is written for intake (no `AuditAction` for it).
 - Tests: `IntakePayloads` builds synthetic payloads; `IntakeIntegrationTest` uses test-only triggers keyed on a client email to simulate commit and enqueue failures.
+
+## Conflict resolution and authorization
+
+`conflicts/ConflictResolveController.kt` and `submission/AuthorizeController.kt` (PRI-28): the two lawyer gates before drafting. Both run through the guard (`RESOLVE_CONFLICT`, `AUTHORIZE`): lawyers only, `conflict_review` only, blocked by any current `decline` (409 `MATTER_DECLINED`).
+
+- `POST /submissions/:id/conflicts/:matchId/resolve` `{ resolution }` → 200 `{ matchId, resolution, resolvedBy, resolvedAt, conflictStatus }`. `resolution` is bound as a string and checked by a guard precondition, so a missing or unknown value is 422 `PRECONDITION_FAILED` on `resolution`. A match not on this submission is 404; a superseded match is 409 `INVALID_STATE`.
+- It sets `resolution`, `resolved_by`, `resolved_at`, then recomputes `conflict_status` from current matches (`review_needed` ↔ `resolved`). A `pending` or `failed` status is left alone, so authorize keeps refusing until a check completes. One `conflict_resolved` event (entity `conflict_match`, metadata `submissionId`, `resolution`).
+- A resolution may be changed while the submission is in `conflict_review` (each change is one event). `decline` is final in practice: after it, the guard refuses every gated call, resolve included.
+- `POST /submissions/:id/authorize` `{ lawyerName, lsoNumber }` → 200 `{ id, status, authorization }` (`AuthorizationSummary`, as in the detail). Body preconditions: `lawyerName` present (not compared or stored: the profile name is shown), `Preconditions.lsoNumberMatches`. It inserts `lawyer_authorization` with the profile's LSO number and applies `AUTHORIZE` through the state machine, whose `submission_authorized` event (metadata `authorizationId`) is the only event.
+- Tests: `LawyerGatesIntegrationTest`.
 
 ## Testing
 
