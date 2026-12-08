@@ -35,8 +35,15 @@ class FirebaseConfigTest {
                     .builder()
                     .environments("prod")
                     .deduceEnvironment(false)
-                    .properties(mapOf("firebase.project-id" to "demo-x", "datasources.default.url" to "jdbc:postgresql://127.0.0.1:1/none"))
-                    .start()
+                    .properties(
+                        mapOf(
+                            "firebase.project-id" to "demo-x",
+                            "datasources.default.url" to "jdbc:postgresql://127.0.0.1:1/none",
+                            // A valid production LLM config, so only Firebase can stop the start.
+                            "llm.model" to "vendor/model",
+                            "llm.providers" to "SomeProvider",
+                        ),
+                    ).start()
                     .close()
             }
 
