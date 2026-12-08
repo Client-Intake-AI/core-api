@@ -35,6 +35,14 @@ class GatedEndpointMatrixTest {
         )
     }
 
+    @Test
+    fun `only certify needs the submission's latest completed draft`() {
+        assertEquals(
+            setOf(GatedEndpoint.CERTIFY),
+            GatedEndpoint.entries.filter { it.latestCompletedDraftOnly }.toSet(),
+        )
+    }
+
     companion object {
         /** Rows are endpoints; columns are statuses in [STATUSES] order. `new` and `triage` allow nothing. */
         private val MATRIX =

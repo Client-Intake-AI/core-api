@@ -5,11 +5,9 @@ import com.clientintake.coreapi.auth.CurrentUser
 import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
 import com.clientintake.coreapi.db.jooq.tables.references.LAWYER_AUTHORIZATION
 import com.clientintake.coreapi.error.ErrorResponse
-import com.clientintake.coreapi.error.FieldError
 import com.clientintake.coreapi.guard.GatedEndpoint
 import com.clientintake.coreapi.guard.GatedEndpointGuard
 import com.clientintake.coreapi.guard.GuardContext
-import com.clientintake.coreapi.guard.Precondition
 import com.clientintake.coreapi.guard.Preconditions
 import io.micronaut.http.annotation.Body
 import io.micronaut.http.annotation.Controller
@@ -98,7 +96,7 @@ open class AuthorizeController(
         @Body body: AuthorizeRequest,
         user: CurrentUser,
     ): AuthorizeResponse {
-        val preconditions = listOf(lawyerNamePresent(body.lawyerName), Preconditions.lsoNumberMatches(body.lsoNumber))
+        val preconditions = listOf(Preconditions.lawyerNamePresent(body.lawyerName), Preconditions.lsoNumberMatches(body.lsoNumber))
         return guard.run(user, GatedEndpoint.AUTHORIZE, id, preconditions) { ctx -> authorize(ctx) }
     }
 
@@ -134,10 +132,4 @@ open class AuthorizeController(
                 }
         return AuthorizeResponse(submissionId, status.literal, authorization)
     }
-
-    // Presence only, as in LLD §9.1: the name isn't stored, the response and detail show the profile's.
-    private fun lawyerNamePresent(lawyerName: String?) =
-        Precondition {
-            if (lawyerName.isNullOrBlank()) listOf(FieldError("lawyerName", "is required")) else emptyList()
-        }
 }

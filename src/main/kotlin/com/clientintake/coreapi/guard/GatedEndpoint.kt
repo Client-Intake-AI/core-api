@@ -41,12 +41,15 @@ fun interface Precondition {
  * - [preconditions]: the endpoint's preconditions that depend only on stored state. Preconditions on the request body
  *   (resolution value, attestations, LSO number) are passed by the endpoint itself, see [GatedEndpointGuard.run].
  * - [targetsDraft]: the path ID is a draft (`/drafts/:id/...`) rather than a submission.
+ * - [latestCompletedDraftOnly]: the draft in the path must be `completed` and the submission's newest version
+ *   (409 `INVALID_STATE` otherwise, checked with the status).
  */
 enum class GatedEndpoint(
     val allowedStatuses: Set<SubmissionStatus>,
     val lawyerOnly: Boolean,
     val preconditions: List<Precondition>,
     val targetsDraft: Boolean = false,
+    val latestCompletedDraftOnly: Boolean = false,
 ) {
     /** `POST /submissions/:id/conflicts/:matchId/resolve` (PRI-28). */
     RESOLVE_CONFLICT(setOf(CONFLICT_REVIEW), lawyerOnly = true, preconditions = emptyList()),
@@ -62,7 +65,13 @@ enum class GatedEndpoint(
     DRAFT(setOf(AUTHORIZED, DRAFTED), lawyerOnly = false, preconditions = listOf(Preconditions.authorizationExists)),
 
     /** `POST /drafts/:id/certify` (PRI-30). */
-    CERTIFY(setOf(DRAFTED), lawyerOnly = true, preconditions = emptyList(), targetsDraft = true),
+    CERTIFY(
+        setOf(DRAFTED),
+        lawyerOnly = true,
+        preconditions = emptyList(),
+        targetsDraft = true,
+        latestCompletedDraftOnly = true,
+    ),
 
     /** `GET /drafts/:id/download` (PRI-31). */
     DOWNLOAD(setOf(CERTIFIED), lawyerOnly = false, preconditions = listOf(Preconditions.draftCertified), targetsDraft = true),
@@ -107,6 +116,20 @@ object Preconditions {
             val certified = ctx.tx.fetchExists(CERTIFICATION, CERTIFICATION.DRAFT_ID.eq(ctx.draftId))
             if (certified) emptyList() else listOf(FieldError("draft", "the draft must be certified"))
         }
+
+    /** A lawyer attestation's name is present (LLD §9.1). Presence only: the profile's name is what is shown. */
+    fun lawyerNamePresent(submitted: String?) =
+        Precondition {
+            if (submitted.isNullOrBlank()) listOf(FieldError("lawyerName", "is required")) else emptyList()
+        }
+
+    /** A required attestation checkbox ([field] in the body) was sent as `true`. Missing or `false` fails. */
+    fun attested(
+        field: String,
+        value: Boolean?,
+    ) = Precondition {
+        if (value == true) emptyList() else listOf(FieldError(field, "must be confirmed"))
+    }
 
     /**
      * The LSO number sent with a lawyer attestation (authorize, certify) is present and matches the signed-in lawyer's

@@ -4,6 +4,7 @@ import com.clientintake.coreapi.db.jooq.enums.ConflictMatchedOn
 import com.clientintake.coreapi.db.jooq.enums.ConflictRelationship
 import com.clientintake.coreapi.db.jooq.enums.ConflictRisk
 import com.clientintake.coreapi.db.jooq.enums.DeclineReason
+import com.clientintake.coreapi.db.jooq.enums.DraftStatus
 import com.clientintake.coreapi.db.jooq.enums.MatterType
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.enums.UserRole
@@ -17,6 +18,7 @@ import com.clientintake.coreapi.db.jooq.tables.references.DRAFT
 import com.clientintake.coreapi.db.jooq.tables.references.FIRM
 import com.clientintake.coreapi.db.jooq.tables.references.LAWYER_AUTHORIZATION
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
+import com.clientintake.coreapi.drafting.DraftAnalysisFixtures
 import org.jooq.DSLContext
 import org.jooq.JSONB
 import java.time.OffsetDateTime
@@ -144,18 +146,29 @@ class Fixtures(
             .fetchSingle()
             .value1()!!
 
+    /** A draft version in [status]; a `completed` one gets synthetic output (the schema requires it) that reads back. */
     fun draft(
         submissionId: UUID,
         version: Int = 1,
-    ): UUID =
-        dsl
+        status: DraftStatus = DraftStatus.QUEUED,
+    ): UUID {
+        val completed = status == DraftStatus.COMPLETED
+        return dsl
             .insertInto(DRAFT)
             .set(DRAFT.SUBMISSION_ID, submissionId)
             .set(DRAFT.VERSION, version)
             .set(DRAFT.SIMPLIFIED, false)
+            .set(DRAFT.STATUS, status)
+            .set(DRAFT.ANALYSIS, if (completed) JSONB.valueOf(DraftAnalysisFixtures.toJson(DraftAnalysisFixtures.analysis())) else null)
+            .set(DRAFT.BODY, if (completed) "STATEMENT OF CLAIM (synthetic)" else null)
+            .set(DRAFT.MODEL, if (completed) "test/model" else null)
+            .set(DRAFT.PROMPT_VERSION, if (completed) "test" else null)
+            .set(DRAFT.TEMPLATE_VERSION, if (completed) "test" else null)
+            .set(DRAFT.ERROR_CODE, if (status == DraftStatus.FAILED) "TIMEOUT" else null)
             .returningResult(DRAFT.ID)
             .fetchSingle()
             .value1()!!
+    }
 
     fun authorization(
         submissionId: UUID,
