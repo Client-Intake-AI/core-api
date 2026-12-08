@@ -1,0 +1,45 @@
+center bold | ONTARIO
+center bold | SUPERIOR COURT OF JUSTICE
+right | Court File No. __________
+left | B E T W E E N:
+center bold | Alex Example
+right | Plaintiff
+center | - and -
+center bold | Sam Sample
+right | Defendant
+center | ____________________________________________________________
+center bold | STATEMENT OF CLAIM
+center | ____________________________________________________________
+left bold | TO THE DEFENDANT
+both | A LEGAL PROCEEDING HAS BEEN COMMENCED AGAINST YOU by the plaintiff. The claim made against you is set out in the following pages.
+both | IF YOU WISH TO DEFEND THIS PROCEEDING, you or an Ontario lawyer acting for you must prepare a statement of defence in Form 18A prescribed by the Rules of Civil Procedure, serve it on the plaintiff's lawyer or, where the plaintiff does not have a lawyer, serve it on the plaintiff, and file it, with proof of service in this court office, WITHIN TWENTY DAYS after this statement of claim is served on you, if you are served in Ontario.
+both | If you are served in another province or territory of Canada or in the United States of America, the period for serving and filing your statement of defence is forty days. If you are served outside Canada and the United States of America, the period is sixty days.
+both | Instead of serving and filing a statement of defence, you may serve and file a notice of intent to defend in Form 18B prescribed by the Rules of Civil Procedure. This will entitle you to ten more days within which to serve and file your statement of defence.
+both | IF YOU FAIL TO DEFEND THIS PROCEEDING, JUDGMENT MAY BE GIVEN AGAINST YOU IN YOUR ABSENCE AND WITHOUT FURTHER NOTICE TO YOU. IF YOU WISH TO DEFEND THIS PROCEEDING BUT ARE UNABLE TO PAY LEGAL FEES, LEGAL AID MAY BE AVAILABLE TO YOU BY CONTACTING A LOCAL LEGAL AID OFFICE.
+both bold | THIS ACTION IS BROUGHT AGAINST YOU UNDER THE SIMPLIFIED PROCEDURE PROVIDED IN RULE 76 OF THE RULES OF CIVIL PROCEDURE.
+left | Date: __________________\tIssued by: ______________________________
+left left=5760 | Local Registrar
+left left=4320 | Address of court office: ______________________
+left left=1440 hanging=1440 | TO:\tSam Sample
+left left=1440 | [address]
+center | ____________________________________________________________
+center bold | CLAIM
+both left=720 hanging=720 | 1.\tTHE PLAINTIFF CLAIMS:
+both left=1440 hanging=720 | (a)\tGeneral damages for personal injury;
+both left=1440 hanging=720 | (b)\tSpecial damages for past and future out-of-pocket expenses;
+both left=1440 hanging=720 | (c)\tPre-judgment and post-judgment interest pursuant to ss. 128 and 129 of the Courts of Justice Act;
+both left=1440 hanging=720 | (d)\tCosts of this action on a substantial indemnity basis;
+both left=1440 hanging=720 | (e)\tSuch further and other relief as this Honourable Court may deem just;
+both left=720 hanging=720 | 2.\tThe plaintiff, Alex Example, is an individual residing in the City of Toronto, in the Province of Ontario.
+both left=720 hanging=720 | 3.\tThe defendant, Sam Sample, is an individual residing in [MUNICIPALITY TO BE CONFIRMED], Ontario, and was at all material times the driver of a motor vehicle.
+both left=720 hanging=720 | 4.\tOn or about [DATE TO BE CONFIRMED], the plaintiff was driving northbound on Example Road when the defendant's vehicle entered the intersection against a red light and struck the plaintiff's vehicle.
+both left=720 hanging=720 | 5.\tThe collision was caused by the negligence of the defendant, who failed to keep a proper lookout and failed to obey the traffic signal.
+both left=720 hanging=720 | 6.\tAs a result of the collision, the plaintiff suffered injuries to the neck and back and has incurred expenses in the amount of [AMOUNT TO BE CONFIRMED].
+both left=720 hanging=720 | 7.\tThe plaintiff pleads and relies upon the Negligence Act, R.S.O. 1990, c. N.1; the Courts of Justice Act, R.S.O. 1990, c. C.43.
+both | The plaintiff proposes that this action be tried at Toronto, Ontario.
+left | Date: __________________
+left left=4320 | ______________________________________
+left left=4320 | [Lawyer name], LSO #__________
+left left=4320 | [Firm name and address]
+left left=4320 | Tel: __________  Fax: __________
+left left=4320 | Lawyer for the Plaintiff

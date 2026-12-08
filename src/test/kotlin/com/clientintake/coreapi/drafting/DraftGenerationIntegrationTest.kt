@@ -322,7 +322,7 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
     // The job
 
     @Test
-    fun `a successful job saves a complete version and moves the submission to drafted`() {
+    fun `a successful job saves a complete version with its document and moves the submission to drafted`() {
         val s = Scenario()
         val draftId = s.requestDraft()
         llm.complete(toJson(analysis()), model = "local/model-2026", provider = "FakeProvider")
@@ -341,6 +341,8 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
         assertTrue(draft.body!!.contains("STATEMENT OF CLAIM"))
         assertTrue(draft.body!!.contains("tried at Toronto, Ontario."))
         assertTrue(draft.body!!.contains("TO:     Northgate Property Management Inc."))
+        val document = jsonMapper.readValue(draft.document!!.data(), Form14A::class.java)!!
+        assertEquals(draft.body, renderForm14AText(document), "The stored document is the one the body was rendered from")
         assertEquals(DRAFTED, s.status())
         val event = s.events(AuditAction.DRAFT_COMPLETED).single()
         assertNull(event.actorId)

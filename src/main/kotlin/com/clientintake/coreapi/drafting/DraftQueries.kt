@@ -26,7 +26,8 @@ import java.util.Base64
 import java.util.UUID
 
 /**
- * Shown at the top of a draft's body until a lawyer certifies it (LLD §4). The DOCX export (PRI-31) adds its own.
+ * Shown at the top of a draft's body until a lawyer certifies it (LLD §4). The DOCX download (PRI-31) has none: only
+ * certified drafts can be downloaded.
  */
 const val DRAFT_LABEL = "DRAFT: prepared with AI assistance for review by a licensed lawyer. Not certified. Not for filing."
 
