@@ -1,6 +1,7 @@
 package com.clientintake.coreapi.drafting
 
 import com.clientintake.coreapi.llm.LlmResponseSchema
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.networknt.schema.SchemaRegistry
 import com.networknt.schema.SpecificationVersion
 import io.micronaut.core.type.Argument
@@ -13,9 +14,11 @@ import tools.jackson.core.JacksonException
  * The model's drafting output (LLD §8.3), validated by [DraftAnalysisValidator]. Stored with the draft as its
  * `analysis`; [relief] and [materialFacts] feed the Form 14A shell ([Form14AInput]).
  *
- * Holds client data: never log it, and keep it out of `toString`.
+ * Holds client data: never log it, and keep it out of `toString`. Serialized with every field, empty ones included
+ * (`ALWAYS`), so the copy stored on the draft reads back.
  */
 @Serdeable
+@JsonInclude(JsonInclude.Include.ALWAYS)
 data class DraftAnalysis(
     val caseSummary: String,
     val relief: List<String>,
@@ -32,6 +35,7 @@ data class DraftAnalysis(
 }
 
 @Serdeable
+@JsonInclude(JsonInclude.Include.ALWAYS)
 data class CauseOfActionAssessment(
     val name: String,
     val elements: List<ElementAssessment>,
@@ -40,6 +44,7 @@ data class CauseOfActionAssessment(
 }
 
 @Serdeable
+@JsonInclude(JsonInclude.Include.ALWAYS)
 data class ElementAssessment(
     val element: String,
     /** `supported` or `gap` (the schema allows nothing else). */

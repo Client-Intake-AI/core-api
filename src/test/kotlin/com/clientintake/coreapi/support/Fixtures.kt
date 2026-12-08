@@ -152,6 +152,7 @@ class Fixtures(
             .insertInto(DRAFT)
             .set(DRAFT.SUBMISSION_ID, submissionId)
             .set(DRAFT.VERSION, version)
+            .set(DRAFT.SIMPLIFIED, false)
             .returningResult(DRAFT.ID)
             .fetchSingle()
             .value1()!!

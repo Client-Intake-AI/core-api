@@ -73,7 +73,7 @@ class SchemaIntegrationTest {
             "lawyer_authorization" to "id submission_id lawyer_id lso_number created_at",
             "draft" to
                 "id submission_id version status analysis? body? model? prompt_version? template_version? " +
-                "error_code? created_at",
+                "error_code? created_at place_of_trial? simplified provider?",
             "certification" to "id draft_id lawyer_id lso_number facts_verified law_confirmed created_at",
             "audit_log" to "id firm_id actor_id? action entity entity_id metadata created_at",
             "job" to

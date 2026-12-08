@@ -131,7 +131,7 @@ Built in PRI-13 (`auth/`).
 - `WORKER_CONCURRENCY` (default 4) sets jobs per worker process. Finished jobs stay in the table; there's no clean-up yet.
 - Tests: `JobQueueIntegrationTest` builds `JobWorker` directly against a Testcontainers Postgres with short timings. Give each test its own job type.
 - `jobQueue.activeJob(dsl, type, entityId)` returns the pending or running job's ID, if any.
-- Job types in use: `conflict_check` (`CONFLICT_CHECK_JOB`, entity = submission), handled by `ConflictCheck` and enqueued by public intake and the manual re-run. See "Conflict check".
+- Job types in use: `conflict_check` (`CONFLICT_CHECK_JOB`, entity = submission), handled by `ConflictCheck` and enqueued by public intake and the manual re-run. See "Conflict check". `draft_generation` (`DRAFT_GENERATION_JOB`, entity = draft), handled by `DraftGeneration` and enqueued by `POST /submissions/:id/draft`. See "Draft generation".
 
 ## Conflict matching
 
@@ -221,6 +221,20 @@ Built in PRI-13 (`auth/`).
 - `LLM_REASONING_EFFORT` (`llm.reasoning-effort`) sets reasoning for models that reason: OpenRouter's `reasoning.effort`, `reasoning_effort` elsewhere. Run production with the setting the model was evaluated with. `LlmCompletion` carries `usage` (tokens, cost) and `generationId`.
 - Tests: `FakeLlmServer` (test support) is the mocked OpenAI-compatible server. To exercise OpenRouter's request shape against it, set `llm.base-url` to OpenRouter and `micronaut.http.services.llm.url` to the fake (see `OpenAiCompatibleLlmClientTest`).
 
+## Draft generation
+
+`drafting/DraftController.kt`, `DraftQueries.kt`, `DraftGeneration.kt`, `DraftAssembly.kt` (PRI-29). Any signed-in firm user (the guard's `DRAFT` row is not lawyer-only).
+
+- `POST /submissions/:id/draft` `{ placeOfTrial?, simplified }` → 202 `{ draftId, version }`, through the guard (`authorized` or `drafted`, `authorizationExists`). `simplified` (Rule 76) is required: no default until the open decision is settled. In the guard's transaction it inserts the next version as `queued` (with `place_of_trial` and `simplified`, which the job reads, since jobs carry no payload), enqueues `draft_generation`, and records `draft_requested` (entity `draft`, metadata `submissionId`, `draftVersion`). If a draft is already `queued` or `running`, it returns that one and writes nothing.
+- The job: marks the draft `running`, loads the intake and the template (`MatterTemplateSelector.forDrafting`), calls `DraftAnalysisGenerator`, builds the Form 14A with `draftForm14AInput`, then in one transaction (submission locked, then draft) saves analysis, body, model, provider, prompt and template versions, sets `completed`, and applies `DRAFT_COMPLETED` (system actor, metadata `draftId`, `draftVersion`; that event is the only one).
+- `draftForm14AInput`: the client is the plaintiff, `answers.opposingParties` are the defendants, relief falls back to the template's standard relief when the model gives none. Every gap ends up as a placeholder in the body: a gap with no placeholder naming all its words is appended as `[FACT TO OBTAIN: <gap>]` after the material facts (`unplacedGapPlaceholders`).
+- Failures: LLM errors become `JobFailedException(<LLM code upper-cased>)` (`TIMEOUT`, `INVALID_OUTPUT`, `RATE_LIMITED`, `PROVIDER_ERROR`) and retry with the queue's backoff; `onFailed` sets the draft `failed` with the job's error code. `TEMPLATE_NOT_APPROVED`, `UNSUPPORTED_MATTER_TYPE`, and `SUBMISSION_STATE_CHANGED` (the submission left `authorized`/`drafted` while the model ran, e.g. reopened for conflicts) fail the draft at once. On failure only the draft changes; a new request then makes the next version.
+- Idempotent: a `completed` or `failed` draft's job does nothing.
+- `GET /drafts/:id`: `DraftDetail` with `analysis`, `factsToObtain` (the gaps), and `body` headed by `DRAFT_LABEL` until certified (the stored `draft.body` has no label; PRI-31's DOCX adds its own). 403 for another firm's draft.
+- `GET /submissions/:id/drafts`: `DraftSummary` items newest version first, keyset on the version (`limit`, `cursor`). Metadata only.
+- `DraftAnalysis` and its nested types are `@JsonInclude(ALWAYS)`: the stored analysis must keep empty notes and lists to read back.
+- Tests: `DraftGenerationIntegrationTest` (HTTP, the handler run directly, and a `JobWorker` for retries) with `FakeLlmServer`; `DraftAssemblyTest` for the pure assembly. Tests that draft set `drafting.require-approved-templates=false`.
+
 ## Drafting evals
 
 `evals/` and `src/test/kotlin/.../evals/` (PRI-15): the suite that chose the production model and now guards it. See `evals/README.md`.
@@ -300,7 +314,7 @@ Flag these in the PR if a ticket runs into them:
 - Whether decline is allowed after authorization — PRI-18
 - HEIC uploads — PRI-23
 - Who can edit the conflict list — PRI-19
-- Rule 76 simplified-procedure default — PRI-10 (the Form 14A builder takes it as an input; PRI-29 must choose)
+- Rule 76 simplified-procedure default — PRI-10, PRI-29 (`POST /draft` requires the lawyer to send `simplified`; no default until decided)
 - Form 14A notice text: ported from the prototype, pending counsel review — PRI-10
 - PDF output in addition to DOCX — PRI-31
 - Retention period for declined submissions
