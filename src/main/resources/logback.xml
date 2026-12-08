@@ -11,6 +11,9 @@
         </encoder>
     </appender>
 
+    <!-- The S3 SDK's debug logs carry storage keys and signed URLs (PRI-23). -->
+    <logger name="software.amazon.awssdk" level="warn"/>
+
     <root level="info">
         <appender-ref ref="STDOUT"/>
     </root>

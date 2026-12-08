@@ -1,13 +1,12 @@
 package com.clientintake.coreapi.jobs
 
+import com.clientintake.coreapi.db.dbNowPlus
 import com.clientintake.coreapi.db.jooq.enums.JobStatus
 import com.clientintake.coreapi.db.jooq.tables.references.JOB
 import jakarta.inject.Singleton
 import org.jooq.DSLContext
-import org.jooq.Field
 import org.jooq.impl.DSL
 import java.time.Duration
-import java.time.OffsetDateTime
 import java.util.UUID
 
 /** A claimed job, as handed to its [JobHandler]. [attempt] starts at 1. */
@@ -39,21 +38,25 @@ class JobQueue {
     /**
      * Adds a job for [entityId] and returns its ID, or null when an active (pending or running) job of the same
      * [type] for the same entity already exists. Pass the [DSLContext] of the transaction that makes the triggering
-     * write, so the job is committed or rolled back with it (CLAUDE.md rule 6).
+     * write, so the job is committed or rolled back with it (CLAUDE.md rule 6). The job runs [runAfter] from now
+     * at the earliest (now by default).
      */
     fun enqueue(
         tx: DSLContext,
         type: String,
         entityId: UUID,
         maxAttempts: Int = DEFAULT_MAX_ATTEMPTS,
+        runAfter: Duration = Duration.ZERO,
     ): UUID? {
         require(type.matches(JOB_TYPE)) { "Job type must be lower_snake_case" }
         require(maxAttempts > 0) { "maxAttempts must be positive" }
+        require(!runAfter.isNegative) { "runAfter must not be negative" }
         return tx
             .insertInto(JOB)
             .set(JOB.TYPE, type)
             .set(JOB.ENTITY_ID, entityId)
             .set(JOB.MAX_ATTEMPTS, maxAttempts)
+            .set(JOB.RUN_AT, dbNowPlus(runAfter))
             .onConflict(JOB.TYPE, JOB.ENTITY_ID)
             .where(JOB.STATUS.`in`(ACTIVE))
             .doNothing()
@@ -140,7 +143,7 @@ class JobQueue {
                 .set(JOB.STATUS, JobStatus.RUNNING)
                 .set(JOB.ATTEMPTS, JOB.ATTEMPTS.plus(1))
                 .set(JOB.LOCKED_BY, workerId)
-                .set(JOB.LOCKED_UNTIL, fromNow(lease))
+                .set(JOB.LOCKED_UNTIL, dbNowPlus(lease))
                 .where(JOB.ID.eq(next))
                 .returningResult(JOB.ID, JOB.TYPE, JOB.ENTITY_ID, JOB.ATTEMPTS)
                 .fetchSingle { Job(it.value1()!!, it.value2()!!, it.value3()!!, it.value4()!!) }
@@ -155,7 +158,7 @@ class JobQueue {
     ) {
         dsl
             .update(JOB)
-            .set(JOB.LOCKED_UNTIL, fromNow(lease))
+            .set(JOB.LOCKED_UNTIL, dbNowPlus(lease))
             .where(JOB.ID.`in`(jobIds))
             .and(JOB.STATUS.eq(JobStatus.RUNNING))
             .and(JOB.LOCKED_BY.eq(workerId))
@@ -193,7 +196,7 @@ class JobQueue {
             .update(JOB)
             .set(JOB.STATUS, DSL.`when`(exhausted, JobStatus.FAILED).otherwise(JobStatus.PENDING))
             .set(JOB.ERROR_CODE, errorCode)
-            .set(JOB.RUN_AT, DSL.`when`(exhausted, JOB.RUN_AT).otherwise(fromNow(backoff)))
+            .set(JOB.RUN_AT, DSL.`when`(exhausted, JOB.RUN_AT).otherwise(dbNowPlus(backoff)))
             .set(JOB.FINISHED_AT, DSL.`when`(exhausted, DSL.currentOffsetDateTime()))
             .unlock()
             .whereHeldBy(job, workerId)
@@ -230,7 +233,4 @@ class JobQueue {
         .and(JOB.STATUS.eq(JobStatus.RUNNING))
         .and(JOB.LOCKED_BY.eq(workerId))
         .and(JOB.ATTEMPTS.eq(job.attempt))
-
-    private fun fromNow(duration: Duration): Field<OffsetDateTime?> =
-        DSL.field("now() + {0} * interval '1 millisecond'", JOB.RUN_AT.dataType, DSL.inline(duration.toMillis()))
 }

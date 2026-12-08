@@ -48,7 +48,10 @@ data class IntakeRequest(
     /** The "no lawyer-client relationship, no legal advice" disclaimer. Must be `true`; stored with a timestamp. */
     @field:NotNull @field:AssertTrue(message = "must be true")
     val disclaimerAcknowledged: Boolean?,
-    /** Uploaded attachments (PRI-23). Accepted but not linked yet. */
+    /**
+     * Attachments from `POST /public/attachments` (PRI-23), linked to the new submission. Each must be unlinked and
+     * within its link window; otherwise 422 on `attachmentIds[i]`.
+     */
     @field:Size(max = 10)
     val attachmentIds: List<UUID>? = null,
 ) {
@@ -84,7 +87,9 @@ open class IntakeController(
     )
     @ApiResponse(
         responseCode = "422",
-        description = "`VALIDATION_FAILED`, with an error per field (unsupported matter type, missing disclaimer, ...)",
+        description =
+            "`VALIDATION_FAILED`, with an error per field (unsupported matter type, missing disclaimer, an unknown, " +
+                "already linked, or expired attachment, ...)",
         content = [Content(schema = Schema(implementation = ErrorResponse::class))],
     )
     open fun submit(

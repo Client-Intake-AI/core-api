@@ -36,6 +36,12 @@ dependencies {
     implementation("com.networknt:json-schema-validator")
     implementation("org.apache.poi:poi-ooxml:5.5.1")
     implementation("org.liquibase:liquibase-core")
+    // Attachments (PRI-23): S3-compatible object storage. One HTTP client (URL connection), not Apache or Netty.
+    implementation("software.amazon.awssdk:s3") {
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+    }
+    implementation("software.amazon.awssdk:url-connection-client")
     implementation("io.micronaut.validation:micronaut-validation")
     implementation("jakarta.validation:jakarta.validation-api")
     implementation("org.jetbrains.kotlin:kotlin-reflect:$kotlinVersion")
@@ -52,6 +58,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.testcontainers:testcontainers-minio")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     "jooqCodegenImplementation"(platform("io.micronaut.platform:micronaut-platform:$micronautVersion"))

@@ -1,4 +1,4 @@
-# Local Postgres for running the API and worker. Tests use Testcontainers instead.
+# Local Postgres and object storage for running the API and worker. Tests use Testcontainers instead.
 name: core-api
 services:
   postgres:
@@ -14,3 +14,21 @@ services:
     build: docker/firebase-auth-emulator
     ports:
       - "9099:9099"
+  # S3-compatible attachments bucket (see STORAGE_* in .env.example). MinIO no longer publishes images on Docker Hub;
+  # this is Chainguard's build.
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: core_api
+      MINIO_ROOT_PASSWORD: core_api_secret
+    ports:
+      - "9000:9000"
+  # Creates the bucket, then exits. Restarts until MinIO is up (the image has no shell for a wait loop).
+  minio-bucket:
+    image: cgr.dev/chainguard/minio-client:latest
+    depends_on: [minio]
+    environment:
+      MC_HOST_local: http://core_api:core_api_secret@minio:9000
+    command: ["mb", "--ignore-existing", "local/core-api-attachments"]
+    restart: on-failure

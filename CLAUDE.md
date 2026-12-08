@@ -131,7 +131,7 @@ Built in PRI-13 (`auth/`).
 - `WORKER_CONCURRENCY` (default 4) sets jobs per worker process. Finished jobs stay in the table; there's no clean-up yet.
 - Tests: `JobQueueIntegrationTest` builds `JobWorker` directly against a Testcontainers Postgres with short timings. Give each test its own job type.
 - `jobQueue.activeJob(dsl, type, entityId)` returns the pending or running job's ID, if any.
-- Job types in use: `conflict_check` (`CONFLICT_CHECK_JOB`, entity = submission), handled by `ConflictCheck` and enqueued by public intake and the manual re-run. See "Conflict check". `draft_generation` (`DRAFT_GENERATION_JOB`, entity = draft), handled by `DraftGeneration` and enqueued by `POST /submissions/:id/draft`. See "Draft generation".
+- Job types in use: `conflict_check` (`CONFLICT_CHECK_JOB`, entity = submission), handled by `ConflictCheck` and enqueued by public intake and the manual re-run. See "Conflict check". `draft_generation` (`DRAFT_GENERATION_JOB`, entity = draft), handled by `DraftGeneration` and enqueued by `POST /submissions/:id/draft`. See "Draft generation". `attachment_cleanup` (`ATTACHMENT_CLEANUP_JOB`, entity = attachment), handled by `AttachmentCleanup` and enqueued with every upload, due at the end of its link window (`enqueue(..., runAfter = ...)`). See "Attachments".
 
 ## Conflict matching
 
@@ -175,7 +175,7 @@ Built in PRI-13 (`auth/`).
 
 `intake/` (PRI-17) serves `POST /public/intake` (anonymous): it creates a submission for `P0_FIRM_ID` with status `new` and conflict status `pending`, and enqueues `conflict_check` in the same transaction. The response is `201 { "reference": "<submission id>" }` and nothing else.
 
-- The body is `fullName`, `email`, optional `phone`, `matterType`, `answers`, `disclaimerAcknowledged` (must be `true`; stored as `disclaimer_acknowledged_at`), and optional `attachmentIds` (accepted, not linked yet: PRI-23 links them).
+- The body is `fullName`, `email`, optional `phone`, `matterType`, `answers`, `disclaimerAcknowledged` (must be `true`; stored as `disclaimer_acknowledged_at`), and optional `attachmentIds` (up to 10, linked to the submission in the same transaction; see "Attachments").
 - `answers` is validated against the matter type's question set in `intake/PiQuestionSets.kt` (`INTAKE_SCHEMAS`) and stored as JSON in `submission.answers` with `answers_schema_version`. Opposing parties and others involved are in `answers` (`opposingParties`, `othersInvolved`): the conflict check reads them from there.
 - The question set is provisional (final PI question set from Product, LLD §5). To change it, edit `PiQuestionSets.kt` and bump that matter type's version; never change what an existing version accepts. Unknown answer keys are refused, so core-web-app must send exactly these keys.
 - Question types live in `intake/IntakeSchema.kt`: `TextQuestion`, `ChoiceQuestion`, `TextListQuestion`, `GroupListQuestion` (repeating groups, e.g. vehicles). Error paths look like `answers.vehicles[0].driver`; messages never echo the value.
@@ -183,6 +183,19 @@ Built in PRI-13 (`auth/`).
 - `IntakeRequest.toString()` hides everything but the matter type. Keep it that way.
 - CAPTCHA and per-IP rate limits are PRI-22. No audit event is written for intake (no `AuditAction` for it).
 - Tests: `IntakePayloads` builds synthetic payloads; `IntakeIntegrationTest` uses test-only triggers keyed on a client email to simulate commit and enqueue failures.
+
+## Attachments
+
+`attachments/` (PRI-23, F3): client files live in an S3-compatible bucket (AWS S3 SDK, `AttachmentStorage`) and travel between the browser and the bucket through signed URLs; the API never handles their bytes.
+
+- `POST /public/attachments` (anonymous) `{ filename, mimeType, size }` → 201 `{ attachmentId, uploadUrl, uploadMethod: "PUT", uploadHeaders, expiresAt }`. Type (`ALLOWED_ATTACHMENT_TYPES`: PDF, JPEG, PNG; HEIC is an open decision) and size (`ATTACHMENTS_MAX_SIZE`) are checked first: 422 `VALIDATION_FAILED`, nothing stored or signed. Then one transaction inserts the row for `P0_FIRM_ID` (scan status `pending`) and enqueues its `attachment_cleanup` job. The PUT URL signs `Content-Type` and `Content-Length`, so the store refuses any other type or size.
+- The LLD lists this as `POST /attachments`; it is under `/public` because only `/public/**` is anonymous. CAPTCHA and rate limits (PRI-22) must cover it too.
+- Storage keys are `attachments/<random UUID>`: never the attachment ID, filename, or client name. Keys and signed URLs are as sensitive as client data: never log them (`SignedUrl.toString` hides the URL; `software.amazon.awssdk` logs at `warn`).
+- The intake links uploads (`Attachments.linkProblems` then `link`, in the intake's transaction, rows locked in ID order). Unknown (or another firm's), already linked, expired (older than `ATTACHMENTS_LINK_WINDOW`), or repeated IDs are 422 `VALIDATION_FAILED` on `attachmentIds[i]`, together with the form's other errors; nothing is saved.
+- `attachment_cleanup` runs when the link window ends: if the row is still unlinked it deletes the file, then the row (row locked meanwhile). Linked or already removed attachments are left alone.
+- `GET /submissions/:id/attachments/:attachmentId/url` (any firm user) → 200 `{ url, expiresAt }`: 404/403 for the submission (`fetchFirmOwned`), 404 for an attachment not on it, 409 `INVALID_STATE` unless `scan_status` is `clean`. Until the malware scan (PRI-27) exists, nothing is `clean`, so nothing downloads. The URL downloads as `<attachmentId>.<ext>` with the stored type, never the client's filename.
+- Config: `STORAGE_*` (endpoint, region, bucket, keys, `STORAGE_PATH_STYLE` for MinIO; API and worker), `ATTACHMENTS_*`. Signed URLs live at most 15 minutes and the link window must outlast the upload URL (`attachmentSettingsProblems`, checked at startup). The bucket must be in Canada and allow CORS `PUT`/`GET` from the core-web-app origin. Local: `minio` and `minio-bucket` in `compose.yaml`.
+- Tests: `AttachmentIntegrationTest` (Postgres and MinIO; PUTs and GETs the signed URLs). Simulate the scan by setting `scan_status` directly. `application-test.properties` points storage nowhere: signing needs no connection.
 
 ## Conflict resolution and authorization
 
@@ -269,7 +282,7 @@ Built in PRI-13 (`auth/`).
 ## Testing
 
 - Unit tests for pure logic (matching, Form 14A assembly, state machine, guard).
-- Integration tests with Testcontainers: Postgres, MinIO (storage), ClamAV (scanner).
+- Integration tests with Testcontainers: Postgres, MinIO (storage), ClamAV (scanner). MinIO no longer publishes images on Docker Hub: tests use Chainguard's build pinned by digest (`MINIO_IMAGE` in `AttachmentIntegrationTest`), and `compose.yaml` its `latest`.
 - Status and guard rules use table-driven tests that mirror the matrix below.
 - CI never calls a live LLM. Use a mocked OpenAI-compatible server. The eval suite and model comparison (PRI-15) is the only thing that calls real models, with synthetic fixtures only, and it runs on demand or nightly.
 - CAPTCHA and the malware scanner have fakes for local and CI use; the CAPTCHA fake must refuse to run in production.
