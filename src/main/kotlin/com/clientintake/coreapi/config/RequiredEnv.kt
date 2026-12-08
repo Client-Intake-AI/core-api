@@ -8,11 +8,15 @@ val DATABASE_REQUIRED_ENV = listOf("DATABASE_URL", "DATABASE_USER", "DATABASE_PA
 /** Env vars for the Firebase Admin SDK. The service account isn't needed when FIREBASE_AUTH_EMULATOR_HOST is set. */
 val FIREBASE_REQUIRED_ENV = listOf("FIREBASE_PROJECT_ID", "FIREBASE_SERVICE_ACCOUNT")
 
+/** Env vars for the attachments bucket (API: signed URLs; worker: clean-up). */
+val STORAGE_REQUIRED_ENV =
+    listOf("STORAGE_ENDPOINT", "STORAGE_REGION", "STORAGE_BUCKET", "STORAGE_ACCESS_KEY_ID", "STORAGE_SECRET_ACCESS_KEY")
+
 /** Env vars the API needs. Keep `.env.example` in sync (a test checks it). */
-val API_REQUIRED_ENV = DATABASE_REQUIRED_ENV + "CORS_ALLOWED_ORIGINS" + FIREBASE_REQUIRED_ENV
+val API_REQUIRED_ENV = DATABASE_REQUIRED_ENV + "CORS_ALLOWED_ORIGINS" + FIREBASE_REQUIRED_ENV + STORAGE_REQUIRED_ENV
 
 /** Env vars the worker needs. */
-val WORKER_REQUIRED_ENV = DATABASE_REQUIRED_ENV
+val WORKER_REQUIRED_ENV = DATABASE_REQUIRED_ENV + STORAGE_REQUIRED_ENV
 
 fun missingEnv(
     required: List<String>,
