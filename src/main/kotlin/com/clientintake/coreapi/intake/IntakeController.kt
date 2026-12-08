@@ -1,9 +1,12 @@
 package com.clientintake.coreapi.intake
 
+import com.clientintake.coreapi.captcha.CAPTCHA_HEADER
+import com.clientintake.coreapi.captcha.CaptchaCheck
 import com.clientintake.coreapi.error.ErrorResponse
 import io.micronaut.http.HttpStatus
 import io.micronaut.http.annotation.Body
 import io.micronaut.http.annotation.Controller
+import io.micronaut.http.annotation.Header
 import io.micronaut.http.annotation.Post
 import io.micronaut.http.annotation.Status
 import io.micronaut.json.tree.JsonNode
@@ -13,6 +16,7 @@ import io.micronaut.security.annotation.Secured
 import io.micronaut.security.rules.SecurityRule
 import io.micronaut.serde.annotation.Serdeable
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -71,6 +75,7 @@ data class IntakeResponse(
 @Secured(SecurityRule.IS_ANONYMOUS)
 open class IntakeController(
     private val intake: IntakeService,
+    private val captcha: CaptchaCheck,
 ) {
     @Post
     @Status(HttpStatus.CREATED)
@@ -88,11 +93,27 @@ open class IntakeController(
     @ApiResponse(
         responseCode = "422",
         description =
-            "`VALIDATION_FAILED`, with an error per field (unsupported matter type, missing disclaimer, an unknown, " +
-                "already linked, or expired attachment, ...)",
+            "`CAPTCHA_REQUIRED` or `CAPTCHA_INVALID` (checked first; nothing stored), or `VALIDATION_FAILED`, with " +
+                "an error per field (unsupported matter type, missing disclaimer, an unknown, already linked, or " +
+                "expired attachment, ...)",
+        content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+    )
+    @ApiResponse(
+        responseCode = "429",
+        description = "`RATE_LIMITED`: too many requests from this IP address. `Retry-After` gives the seconds to wait",
+        content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+    )
+    @ApiResponse(
+        responseCode = "503",
+        description = "`CAPTCHA_UNAVAILABLE`: the CAPTCHA provider couldn't be reached. Nothing was stored; try again",
         content = [Content(schema = Schema(implementation = ErrorResponse::class))],
     )
     open fun submit(
+        @Parameter(description = "Token from the CAPTCHA widget. Single use: get a new one for each request.")
+        @Header(CAPTCHA_HEADER) captchaToken: String?,
         @Body body: IntakeRequest,
-    ): IntakeResponse = IntakeResponse(intake.submit(body))
+    ): IntakeResponse {
+        captcha.require(captchaToken)
+        return IntakeResponse(intake.submit(body))
+    }
 }

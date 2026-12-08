@@ -29,6 +29,7 @@ import com.clientintake.coreapi.support.TestResponse
 import com.clientintake.coreapi.support.connect
 import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.send
+import com.clientintake.coreapi.support.withCaptcha
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.MediaType
 import io.micronaut.http.client.annotation.Client
@@ -157,7 +158,8 @@ class AttachmentScanIntegrationTest : TestPropertyProvider {
             client.send(
                 HttpRequest
                     .POST("/public/attachments", mapOf("filename" to FILENAME, "mimeType" to mime, "size" to content.size))
-                    .contentType(MediaType.APPLICATION_JSON_TYPE),
+                    .contentType(MediaType.APPLICATION_JSON_TYPE)
+                    .withCaptcha(),
             )
         assertEquals(201, ticket.status, ticket.body)
         val attachmentId = UUID.fromString(json(ticket).get("attachmentId")!!.stringValue)
@@ -175,7 +177,9 @@ class AttachmentScanIntegrationTest : TestPropertyProvider {
         }
         val body = IntakePayloads.request().apply { put("attachmentIds", listOf(attachmentId)) }
         val intake =
-            client.send(HttpRequest.POST("/public/intake", IntakePayloads.toJson(body)).contentType(MediaType.APPLICATION_JSON_TYPE))
+            client.send(
+                HttpRequest.POST("/public/intake", IntakePayloads.toJson(body)).contentType(MediaType.APPLICATION_JSON_TYPE).withCaptcha(),
+            )
         assertEquals(201, intake.status, intake.body)
         return Linked(attachmentId, UUID.fromString(json(intake).get("reference")!!.stringValue), key)
     }
@@ -233,7 +237,8 @@ class AttachmentScanIntegrationTest : TestPropertyProvider {
             client.send(
                 HttpRequest
                     .POST("/public/attachments", mapOf("filename" to FILENAME, "mimeType" to "application/pdf", "size" to 10))
-                    .contentType(MediaType.APPLICATION_JSON_TYPE),
+                    .contentType(MediaType.APPLICATION_JSON_TYPE)
+                    .withCaptcha(),
             )
         val id = UUID.fromString(json(ticket).get("attachmentId")!!.stringValue)
 

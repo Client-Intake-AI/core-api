@@ -24,6 +24,7 @@ import com.clientintake.coreapi.support.TestResponse
 import com.clientintake.coreapi.support.connect
 import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.send
+import com.clientintake.coreapi.support.withCaptcha
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.MediaType
 import io.micronaut.http.client.HttpClient
@@ -85,7 +86,7 @@ class IntakeIntegrationTest : TestPropertyProvider {
     fun stop() = postgres.stop()
 
     private fun submit(body: Any): TestResponse =
-        client.send(HttpRequest.POST("/public/intake", toJson(body)).contentType(MediaType.APPLICATION_JSON_TYPE))
+        client.send(HttpRequest.POST("/public/intake", toJson(body)).contentType(MediaType.APPLICATION_JSON_TYPE).withCaptcha())
 
     private fun reference(response: TestResponse): UUID =
         UUID.fromString(Regex(""""reference":"([0-9a-f-]+)"""").find(response.body)!!.groupValues[1])
@@ -248,7 +249,9 @@ class IntakeIntegrationTest : TestPropertyProvider {
     @Test
     fun `malformed JSON is a 400`() {
         val response =
-            client.send(HttpRequest.POST("/public/intake", """{"fullName": "Zebulon""").contentType(MediaType.APPLICATION_JSON_TYPE))
+            client.send(
+                HttpRequest.POST("/public/intake", """{"fullName": "Zebulon""").contentType(MediaType.APPLICATION_JSON_TYPE).withCaptcha(),
+            )
 
         assertEquals(400, response.status, response.body)
     }
@@ -289,7 +292,14 @@ class IntakeIntegrationTest : TestPropertyProvider {
             submit(request("pi_slip_and_fall"))
             submit(request().apply { put("matterType", "wills") })
             submit(request().apply { put("email", FAIL_ON_COMMIT_EMAIL) })
-            client.send(HttpRequest.POST("/public/intake", """{"fullName": "$CLIENT_NAME""").contentType(MediaType.APPLICATION_JSON_TYPE))
+            client.send(
+                HttpRequest
+                    .POST(
+                        "/public/intake",
+                        """{"fullName": "$CLIENT_NAME""",
+                    ).contentType(MediaType.APPLICATION_JSON_TYPE)
+                    .withCaptcha(),
+            )
 
             val text =
                 appender.list.map {

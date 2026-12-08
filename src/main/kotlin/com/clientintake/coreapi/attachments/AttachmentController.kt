@@ -1,11 +1,14 @@
 package com.clientintake.coreapi.attachments
 
 import com.clientintake.coreapi.auth.CurrentUser
+import com.clientintake.coreapi.captcha.CAPTCHA_HEADER
+import com.clientintake.coreapi.captcha.CaptchaCheck
 import com.clientintake.coreapi.error.ErrorResponse
 import io.micronaut.http.HttpStatus
 import io.micronaut.http.annotation.Body
 import io.micronaut.http.annotation.Controller
 import io.micronaut.http.annotation.Get
+import io.micronaut.http.annotation.Header
 import io.micronaut.http.annotation.PathVariable
 import io.micronaut.http.annotation.Post
 import io.micronaut.http.annotation.Status
@@ -15,6 +18,7 @@ import io.micronaut.security.annotation.Secured
 import io.micronaut.security.rules.SecurityRule
 import io.micronaut.serde.annotation.Serdeable
 import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.responses.ApiResponse
@@ -74,6 +78,7 @@ data class AttachmentUrlResponse(
 @Secured(SecurityRule.IS_ANONYMOUS)
 open class PublicAttachmentController(
     private val attachments: Attachments,
+    private val captcha: CaptchaCheck,
 ) {
     @Post
     @Status(HttpStatus.CREATED)
@@ -89,12 +94,27 @@ open class PublicAttachmentController(
     @ApiResponse(responseCode = "201", description = "Upload URL issued")
     @ApiResponse(
         responseCode = "422",
-        description = "`VALIDATION_FAILED`: missing filename, unsupported type, or a size of 0 or over the limit",
+        description =
+            "`CAPTCHA_REQUIRED` or `CAPTCHA_INVALID` (checked first; nothing stored), or `VALIDATION_FAILED`: " +
+                "missing filename, unsupported type, or a size of 0 or over the limit",
+        content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+    )
+    @ApiResponse(
+        responseCode = "429",
+        description = "`RATE_LIMITED`: too many requests from this IP address. `Retry-After` gives the seconds to wait",
+        content = [Content(schema = Schema(implementation = ErrorResponse::class))],
+    )
+    @ApiResponse(
+        responseCode = "503",
+        description = "`CAPTCHA_UNAVAILABLE`: the CAPTCHA provider couldn't be reached. Nothing was stored; try again",
         content = [Content(schema = Schema(implementation = ErrorResponse::class))],
     )
     open fun create(
+        @Parameter(description = "Token from the CAPTCHA widget. Single use: get a new one for each request.")
+        @Header(CAPTCHA_HEADER) captchaToken: String?,
         @Body body: AttachmentUploadRequest,
     ): AttachmentUploadResponse {
+        captcha.require(captchaToken)
         val ticket = attachments.createUpload(body)
         return AttachmentUploadResponse(
             attachmentId = ticket.attachmentId,

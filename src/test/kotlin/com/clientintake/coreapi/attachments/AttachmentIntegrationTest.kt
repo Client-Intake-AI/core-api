@@ -21,6 +21,7 @@ import com.clientintake.coreapi.support.TestResponse
 import com.clientintake.coreapi.support.connect
 import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.send
+import com.clientintake.coreapi.support.withCaptcha
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.MediaType
 import io.micronaut.http.client.annotation.Client
@@ -143,7 +144,7 @@ class AttachmentIntegrationTest : TestPropertyProvider {
         size: Long? = FILE.size.toLong(),
     ): TestResponse {
         val body = mapOf("filename" to filename, "mimeType" to mimeType, "size" to size).filterValues { it != null }
-        return client.send(HttpRequest.POST("/public/attachments", body).contentType(MediaType.APPLICATION_JSON_TYPE))
+        return client.send(HttpRequest.POST("/public/attachments", body).contentType(MediaType.APPLICATION_JSON_TYPE).withCaptcha())
     }
 
     /** An issued upload: the attachment ID and the signed URL. */
@@ -186,7 +187,9 @@ class AttachmentIntegrationTest : TestPropertyProvider {
 
     private fun submitIntake(vararg attachmentIds: Any): TestResponse {
         val body = IntakePayloads.request().apply { put("attachmentIds", attachmentIds.toList()) }
-        return client.send(HttpRequest.POST("/public/intake", IntakePayloads.toJson(body)).contentType(MediaType.APPLICATION_JSON_TYPE))
+        return client.send(
+            HttpRequest.POST("/public/intake", IntakePayloads.toJson(body)).contentType(MediaType.APPLICATION_JSON_TYPE).withCaptcha(),
+        )
     }
 
     private fun reference(response: TestResponse): UUID {
@@ -446,7 +449,9 @@ class AttachmentIntegrationTest : TestPropertyProvider {
     fun `attachment errors come together with the form's own errors`() {
         val body = IntakePayloads.request().apply { remove("fullName") }.apply { put("attachmentIds", listOf(UUID.randomUUID())) }
         val response =
-            client.send(HttpRequest.POST("/public/intake", IntakePayloads.toJson(body)).contentType(MediaType.APPLICATION_JSON_TYPE))
+            client.send(
+                HttpRequest.POST("/public/intake", IntakePayloads.toJson(body)).contentType(MediaType.APPLICATION_JSON_TYPE).withCaptcha(),
+            )
 
         assertEquals(listOf("attachmentIds[0]", "fullName"), fieldErrors(response).map { it.first })
     }

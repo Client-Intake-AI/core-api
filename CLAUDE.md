@@ -181,7 +181,7 @@ Built in PRI-13 (`auth/`).
 - Question types live in `intake/IntakeSchema.kt`: `TextQuestion`, `ChoiceQuestion`, `TextListQuestion`, `GroupListQuestion` (repeating groups, e.g. vehicles). Error paths look like `answers.vehicles[0].driver`; messages never echo the value.
 - Envelope (bean validation) and answer errors are returned together in one 422 `VALIDATION_FAILED`. Malformed JSON or a wrong top-level type is 400.
 - `IntakeRequest.toString()` hides everything but the matter type. Keep it that way.
-- CAPTCHA and per-IP rate limits are PRI-22. No audit event is written for intake (no `AuditAction` for it).
+- It needs a CAPTCHA token and is rate limited per IP (see "CAPTCHA and rate limits"). No audit event is written for intake (no `AuditAction` for it).
 - Tests: `IntakePayloads` builds synthetic payloads; `IntakeIntegrationTest` uses test-only triggers keyed on a client email to simulate commit and enqueue failures.
 
 ## Attachments
@@ -189,7 +189,7 @@ Built in PRI-13 (`auth/`).
 `attachments/` (PRI-23, F3): client files live in an S3-compatible bucket (AWS S3 SDK, `AttachmentStorage`) and travel between the browser and the bucket through signed URLs; the API never handles their bytes.
 
 - `POST /public/attachments` (anonymous) `{ filename, mimeType, size }` → 201 `{ attachmentId, uploadUrl, uploadMethod: "PUT", uploadHeaders, expiresAt }`. Type (`ALLOWED_ATTACHMENT_TYPES`: PDF, JPEG, PNG; HEIC is an open decision) and size (`ATTACHMENTS_MAX_SIZE`) are checked first: 422 `VALIDATION_FAILED`, nothing stored or signed. Then one transaction inserts the row for `P0_FIRM_ID` (scan status `pending`) and enqueues its `attachment_cleanup` job. The PUT URL signs `Content-Type` and `Content-Length`, so the store refuses any other type or size.
-- The LLD lists this as `POST /attachments`; it is under `/public` because only `/public/**` is anonymous. CAPTCHA and rate limits (PRI-22) must cover it too.
+- The LLD lists this as `POST /attachments`; it is under `/public` because only `/public/**` is anonymous. It needs a CAPTCHA token and is rate limited per IP, like the intake.
 - Storage keys are `attachments/<random UUID>`: never the attachment ID, filename, or client name. Keys and signed URLs are as sensitive as client data: never log them (`SignedUrl.toString` hides the URL; `software.amazon.awssdk` logs at `warn`).
 - The intake links uploads (`Attachments.linkProblems` then `link`, in the intake's transaction, rows locked in ID order). `link` also queues each attachment's `attachment_scan` job. Unknown (or another firm's), already linked, expired (older than `ATTACHMENTS_LINK_WINDOW`), or repeated IDs are 422 `VALIDATION_FAILED` on `attachmentIds[i]`, together with the form's other errors; nothing is saved.
 - `attachment_cleanup` runs when the link window ends: if the row is still unlinked it deletes the file, then the row (row locked meanwhile). Linked or already removed attachments are left alone.
@@ -208,6 +208,18 @@ Built in PRI-13 (`auth/`).
 - Config (worker only): `CLAMD_HOST`, `CLAMD_PORT` (3310), `CLAMD_TIMEOUT` (60s). clamd's `StreamMaxLength` must be at least `ATTACHMENTS_MAX_SIZE`. The scanner reads client files: run it next to the worker, in Canada. Local: `clamav` in `compose.yaml`.
 - Images: `clamav/clamav-debian` (multi-arch, signatures bundled). `clamav/clamav` has no arm64 build.
 - Tests: Micronaut tests get `FakeAttachmentScanner` (test env, replaces `ClamdScanner`): content containing `EICAR_TEST_FILE` is infected, anything else clean. `AttachmentScanIntegrationTest` covers each outcome (outage = a `ClamdScanner` pointed at a closed port); `ClamavIntegrationTest` runs `ClamdScanner` against real ClamAV (pinned by digest, `CLAMAV_NO_FRESHCLAMD` so signatures don't change between runs); `AttachmentScannerTest` covers the protocol against a stub socket and the file signatures.
+
+## CAPTCHA and rate limits
+
+`captcha/` and `ratelimit/` (PRI-22, F1, LLD §8.1): bot protection on the public endpoints.
+
+- `POST /public/intake` and `POST /public/attachments` call `CaptchaCheck.require(token)` first, before validating or storing anything. The token comes in the `X-Captcha-Token` header (`CAPTCHA_HEADER`). Missing: 422 `CAPTCHA_REQUIRED`; refused, expired, or over 2,048 characters: 422 `CAPTCHA_INVALID`; provider unreachable, erroring, or rejecting our secret: 503 `CAPTCHA_UNAVAILABLE` (fail closed). A new public endpoint that creates something must call it too. Tokens are single use, so the browser needs a fresh one per request (each upload and the intake).
+- The provider is an open decision: `CAPTCHA_PROVIDER` is `turnstile`, `hcaptcha`, `recaptcha` (v2: no v3 score check), or `test`. The three real ones share `SiteVerifyCaptchaVerifier` (form POST of `secret` and `response` through the `captcha` Micronaut HTTP client, timeout `CAPTCHA_TIMEOUT`); only the token is sent, never the client's IP. It logs the provider, HTTP status, and cause, never the token or secret.
+- `TestCaptchaVerifier` (`test`) accepts only `TEST_CAPTCHA_TOKEN` (`test-captcha-pass`). `CaptchaSettingsFactory` stops startup with `test` outside the `dev` and `test` environments, or with a real provider and no `CAPTCHA_SECRET`. `.env.example` and `application-test.properties` use `test`; the worker doesn't load any of it.
+- `PublicRateLimitFilter` limits every route under `/public/` per client IP (Bucket4j token buckets in a bounded Caffeine cache; in memory, so per API instance). Routes under `rate-limit.routes.<name>` (`path`, `limit`, `period`) have their own bucket (intake 10/h, attachments 40/h by default; `RATE_LIMIT_*`); other public paths, unknown ones included, share `rate-limit.default` (60/min). The rule is picked by the matched route template, not the raw path (`//public/intake` reaches the intake handler). Over the limit: 429 `RATE_LIMITED` with `Retry-After` (seconds; exposed through CORS). Every request counts, failed ones too. Firm routes and `/health`, `/ready` are never limited. Add a `rate-limit.routes` entry for a new public route that needs its own limit.
+- The filter runs after CORS (so a 429 carries CORS headers) and before security. It logs the rule name only: IP addresses are personal information, never log them.
+- `ClientIpResolver`: `CLIENT_IP_HEADER` (default `X-Forwarded-For`) is believed only when the connection comes from `TRUSTED_PROXIES` (comma-separated addresses or CIDR ranges of the load balancer); the client is then the right-most address in it that isn't a trusted proxy. Otherwise, and by default (empty), the connection's address is used, so behind a load balancer every client shares one limit until `TRUSTED_PROXIES` is set (PRI-16). Addresses are parsed as literals only (no DNS).
+- Tests: send `.withCaptcha()` (support `Http.kt`) on public requests. `application-test.properties` sets the limits very high; `RateLimitTest` (fresh context per test) and `TrustedProxyRateLimitTest` lower them. `CaptchaIntegrationTest` runs the real verifier against `FakeCaptchaServer` (the token picks the reply) with Postgres; `CaptchaSettingsTest` starts a `prod` context (Firebase replaced by an eager test bean) to check the startup refusal.
 
 ## Conflict resolution and authorization
 
@@ -297,7 +309,7 @@ Built in PRI-13 (`auth/`).
 - Integration tests with Testcontainers: Postgres, MinIO (storage), ClamAV (scanner; `clamav/clamav-debian` pinned by digest in `ClamavIntegrationTest`, about 20s to start). MinIO no longer publishes images on Docker Hub: tests use Chainguard's build pinned by digest (`MINIO_IMAGE` in `AttachmentIntegrationTest`), and `compose.yaml` its `latest`.
 - Status and guard rules use table-driven tests that mirror the matrix below.
 - CI never calls a live LLM. Use a mocked OpenAI-compatible server. The eval suite and model comparison (PRI-15) is the only thing that calls real models, with synthetic fixtures only, and it runs on demand or nightly.
-- CAPTCHA and the malware scanner have fakes for local and CI use; the CAPTCHA fake must refuse to run in production.
+- CAPTCHA and the malware scanner have fakes for local and CI use; the CAPTCHA fake (`CAPTCHA_PROVIDER=test`) refuses to run in production.
 - Tests that touch logging assert that no client data appears in the output.
 
 ## Submission status
