@@ -7,3 +7,6 @@ out/
 *.iml
 .DS_Store
 .env
+
+# Saved model responses from the drafting evals (PRI-15); re-scored offline, never committed.
+evals/responses/

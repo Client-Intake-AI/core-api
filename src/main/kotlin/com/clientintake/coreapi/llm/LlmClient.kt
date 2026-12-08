@@ -53,9 +53,20 @@ class LlmCompletion(
     val provider: String?,
     /** True when the output hit the token limit (`finish_reason` = `length`), so it is probably cut off. */
     val truncated: Boolean,
+    /** Token counts and cost, when the server reports them (OpenRouter always does). */
+    val usage: LlmUsage? = null,
+    /** The server's ID for this generation (OpenRouter's links to its usage record). */
+    val generationId: String? = null,
 ) {
     override fun toString() = "LlmCompletion(model=$model, provider=$provider, truncated=$truncated, chars=${content.length})"
 }
+
+/** What one call used. [cost] is in US dollars (OpenRouter credits); null when the server doesn't report it. */
+data class LlmUsage(
+    val promptTokens: Long?,
+    val completionTokens: Long?,
+    val cost: Double?,
+)
 
 /** The failure kinds callers handle; [code] is safe to log and to store (e.g. as a job error code). */
 enum class LlmError(

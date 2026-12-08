@@ -169,7 +169,7 @@ internal fun citesCase(text: String) = CASE_CITATION_PATTERNS.any { it.containsM
 
 // A named Act ("Highway Traffic Act", "Courts of Justice Act", "Limitations Act, 2002"), a statute citation
 // ("R.S.O. 1990, c. N.1", "S.O. 2002, c. 24"), or a regulation ("O. Reg. 461/96", "R.R.O. 1990, Reg. 194").
-private val ACT_NAME = Regex("""\b[A-Z][\p{L}'’-]*(?:\s+(?:of|and|the|for|on|to|in|[A-Z][\p{L}'’-]*))*\s+Act\b""")
+internal val ACT_NAME = Regex("""\b[A-Z][\p{L}'’-]*(?:\s+(?:of|and|the|for|on|to|in|[A-Z][\p{L}'’-]*))*\s+Act\b""")
 private val STATUTE_CITATION = Regex("""\b(?:R\.S\.O\.|S\.O\.|R\.S\.C\.|S\.C\.)\s*(?:1[89]|20)\d{2},\s*c\.\s*[A-Z]?[\d.]*\d""")
 private val REGULATION = Regex("""\b(?:O\.\s*Reg\.|R\.R\.O\.\s*(?:1[89]|20)\d{2},?\s*Reg\.)\s*\d+""")
 

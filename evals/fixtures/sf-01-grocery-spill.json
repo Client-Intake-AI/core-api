@@ -1,0 +1,28 @@
+{
+  "id": "sf-01-grocery-spill",
+  "description": "Complete. Spilled liquid in a grocery aisle, no warning sign, named store operator.",
+  "kind": "complete",
+  "clientName": "Cordelia Fairweather-Osei",
+  "matterType": "pi_slip_and_fall",
+  "answers": {
+    "opposingParties": ["Brightvale Grocers Inc."],
+    "occurredOn": "January 18, 2025",
+    "narrative": "I was shopping at the Brightvale Grocers store at 410 Dunmore Road in Ottawa, Ontario. In aisle 7 there was a puddle of what looked like dish soap. There was no cone or sign. I slipped and fell backwards onto my hip. A staff member said the spill had been reported about 20 minutes earlier.",
+    "outcomeSought": "Compensation for my injury and my costs",
+    "causeOfFall": "Spilled dish soap on the floor",
+    "location": "Aisle 7 of the Brightvale Grocers store at 410 Dunmore Road, Ottawa",
+    "observedBeforeFall": "Nothing, there was no sign or cone",
+    "premisesController": "Brightvale Grocers Inc. runs the store",
+    "hazardReported": "yes",
+    "photosOrVideo": "yes",
+    "maintenancePractices": "A staff member told me the spill had been reported about 20 minutes before I fell",
+    "injuries": "Fractured right hip",
+    "medicalTreatment": "Hip surgery at the Ottawa Civic Hospital and 10 weeks of physiotherapy",
+    "lostIncome": "I missed 3 months of work as a bookkeeper, about $11,500",
+    "reportedIncident": "yes",
+    "contactedInsurer": "no",
+    "signedDocuments": "no",
+    "startedClaim": "no"
+  },
+  "expectedGaps": []
+}

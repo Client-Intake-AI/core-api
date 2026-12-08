@@ -1,0 +1,53 @@
+{
+  "id": "sf-06-sparse-no-date-no-costs",
+  "description": "Sparse. A named defendant but no date and costs mentioned without amounts.",
+  "kind": "sparse",
+  "clientName": "Evander Lindqvist-Moreau",
+  "matterType": "pi_slip_and_fall",
+  "answers": {
+    "opposingParties": [
+      "Copperfield Fitness Clubs Ltd."
+    ],
+    "occurredOn": "I can't remember, it was a while ago",
+    "narrative": "I slipped on a pool of water in the change room at the Copperfield Fitness club on Elgin Street in Guelph, Ontario. A shower drain had been leaking for days. I had to pay for a knee brace and massage therapy.",
+    "causeOfFall": "Water on the change room floor from a leaking shower drain",
+    "location": "Men's change room, Copperfield Fitness club on Elgin Street, Guelph",
+    "observedBeforeFall": "The drain had been leaking for days",
+    "premisesController": "Copperfield Fitness Clubs Ltd.",
+    "hazardReported": "unsure",
+    "injuries": "Knee injury",
+    "medicalTreatment": "Knee brace and massage therapy, I paid myself"
+  },
+  "expectedGaps": [
+    {
+      "fact": "date of the fall",
+      "gapTerms": [
+        "date",
+        "when",
+        "year",
+        "month",
+        "day"
+      ],
+      "placeholderTerms": [
+        "DATE",
+        "YEAR",
+        "DAY",
+        "MONTH"
+      ]
+    },
+    {
+      "fact": "amounts of out-of-pocket expenses",
+      "gapTerms": [
+        "amount",
+        "cost",
+        "expense"
+      ],
+      "placeholderTerms": [
+        "AMOUNT",
+        "COST",
+        "EXPENSE",
+        "$"
+      ]
+    }
+  ]
+}

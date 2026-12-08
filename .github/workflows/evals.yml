@@ -1,0 +1,58 @@
+name: Drafting evals
+
+# Calls real models through OpenRouter (PRI-15), so never on pull requests: weekly, or by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      candidates:
+        description: "Model IDs, comma-separated ('production' = the configured production model)"
+        default: production
+      runs:
+        description: "Run numbers, e.g. 1-3"
+        default: "1-3"
+      max-cost-usd:
+        description: "Spending limit for this run"
+        default: "3"
+  schedule:
+    - cron: "0 9 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: drafting-evals
+  cancel-in-progress: false
+
+jobs:
+  evals:
+    name: Run drafting evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Exits 1 when the production model misses a threshold, 3 when the spending limit is reached.
+      - name: Run evals
+        env:
+          LLM_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CANDIDATES: ${{ inputs.candidates || 'production' }}
+          RUNS: ${{ inputs.runs || '1-3' }}
+          MAX_COST: ${{ inputs.max-cost-usd || '3' }}
+        run: ./gradlew runEvals --args="--candidates $CANDIDATES --runs $RUNS --max-cost-usd $MAX_COST --report build/evals/report.md"
+
+      - name: Publish report and responses
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: drafting-evals
+          path: |
+            build/evals/report.md
+            evals/responses/
+          if-no-files-found: warn

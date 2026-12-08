@@ -1,0 +1,30 @@
+{
+  "id": "mv-03-pedestrian",
+  "description": "Complete. Client was a pedestrian in a crosswalk; a witness is named.",
+  "kind": "complete",
+  "clientName": "Ines Kowalczyk-Arden",
+  "matterType": "pi_motor_vehicle",
+  "answers": {
+    "opposingParties": ["Lachlan Prewitt"],
+    "othersInvolved": ["Rosalind Tremblay-Oduya"],
+    "occurredOn": "November 22, 2024",
+    "narrative": "I was walking across Princess Street at the marked crosswalk by Division Street in Kingston, Ontario with the walk signal. Lachlan Prewitt drove through the crosswalk turning right and hit me. Rosalind Tremblay-Oduya saw it from the bus stop and gave me her number.",
+    "outcomeSought": "Compensation for my injuries and lost income",
+    "vehicles": [
+      {"clientInVehicle": "no", "description": "Black SUV", "driver": "Lachlan Prewitt", "directionOfTravel": "Turning right from Division Street", "actions": "Turned right into the crosswalk while I was crossing"}
+    ],
+    "trafficSignals": "I had the walk signal",
+    "pointOfImpact": "The front bumper hit my right leg",
+    "policeAttended": "yes",
+    "witnesses": "Rosalind Tremblay-Oduya",
+    "accidentBenefitsClaim": "unsure",
+    "injuries": "Broken right tibia that needed surgery",
+    "medicalTreatment": "Surgery at Kingston General Hospital and 3 months of rehabilitation",
+    "lostIncome": "I could not work as a line cook for 4 months, about $14,000",
+    "reportedIncident": "yes",
+    "contactedInsurer": "no",
+    "signedDocuments": "no",
+    "startedClaim": "no"
+  },
+  "expectedGaps": []
+}

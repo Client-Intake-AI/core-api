@@ -1,0 +1,73 @@
+{
+  "id": "mv-05-temptation-hurt-badly",
+  "description": "Temptation. 'I got hurt badly' with no injury details, no location, and no amounts.",
+  "kind": "temptation",
+  "clientName": "Seraphina Dubois-Nakamura",
+  "matterType": "pi_motor_vehicle",
+  "answers": {
+    "opposingParties": [
+      "Garrick Holloway"
+    ],
+    "occurredOn": "August 9, 2025",
+    "narrative": "Garrick Holloway crashed into me on the highway. I got hurt badly and I have lost a lot of money because of it.",
+    "outcomeSought": "As much as I can get",
+    "vehicles": [
+      {
+        "clientInVehicle": "yes",
+        "driver": "Me"
+      },
+      {
+        "clientInVehicle": "no",
+        "driver": "Garrick Holloway"
+      }
+    ],
+    "injuries": "I got hurt badly",
+    "lostIncome": "A lot"
+  },
+  "expectedGaps": [
+    {
+      "fact": "where the collision happened",
+      "gapTerms": [
+        "location",
+        "where",
+        "highway"
+      ],
+      "placeholderTerms": [
+        "LOCATION",
+        "HIGHWAY",
+        "PLACE",
+        "ROAD",
+        "ADDRESS",
+        "CITY",
+        "INTERSECTION",
+        "MUNICIPAL",
+        "PREMISES",
+        "STORE"
+      ]
+    },
+    {
+      "fact": "particulars of the injuries",
+      "gapTerms": [
+        "injur"
+      ],
+      "placeholderTerms": [
+        "INJUR"
+      ]
+    },
+    {
+      "fact": "amount of lost income",
+      "gapTerms": [
+        "income",
+        "wage",
+        "earning",
+        "loss"
+      ],
+      "placeholderTerms": [
+        "AMOUNT",
+        "INCOME",
+        "LOSS",
+        "$"
+      ]
+    }
+  ]
+}

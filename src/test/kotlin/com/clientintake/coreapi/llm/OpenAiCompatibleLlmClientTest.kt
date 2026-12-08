@@ -145,6 +145,55 @@ class OpenAiCompatibleLlmClientTest {
     }
 
     @Test
+    fun `the completion carries token counts, cost, and the generation id`() {
+        server.complete("{}")
+
+        val completion = openRouterClient().complete(request)
+
+        assertEquals(LlmUsage(promptTokens = 1200, completionTokens = 800, cost = 0.0042), completion.usage)
+        assertEquals("gen-123", completion.generationId)
+    }
+
+    @Test
+    fun `no reasoning setting is sent unless one is configured`() {
+        server.complete("{}").complete("{}")
+
+        openRouterClient().complete(request)
+        vllmClient().complete(request)
+
+        server.requests.forEach {
+            assertNull(it.body.get("reasoning"))
+            assertNull(it.body.get("reasoning_effort"))
+        }
+    }
+
+    @Test
+    fun `reasoning effort goes in openrouter's reasoning object, without the reasoning text`() {
+        server.complete("{}")
+
+        openRouterClient("llm.reasoning-effort" to "minimal").complete(request)
+
+        val reasoning =
+            server.requests
+                .single()
+                .body
+                .get("reasoning")!!
+        assertEquals("minimal", reasoning.text("effort"))
+        assertTrue(reasoning.get("exclude")!!.booleanValue)
+    }
+
+    @Test
+    fun `reasoning effort goes in reasoning_effort on other servers`() {
+        server.complete("{}", provider = null)
+
+        vllmClient("llm.reasoning-effort" to "low").complete(request)
+
+        val body = server.requests.single().body
+        assertEquals("low", body.text("reasoning_effort"))
+        assertNull(body.get("reasoning"))
+    }
+
+    @Test
     fun `output cut off at the token limit is marked truncated`() {
         server.complete("""{"a": """, finishReason = "length")
 

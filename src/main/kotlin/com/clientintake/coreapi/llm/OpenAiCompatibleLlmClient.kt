@@ -69,6 +69,17 @@ class OpenAiCompatibleLlmClient(
                     ),
                 )
             }
+            settings.reasoningEffort?.let { effort ->
+                // OpenRouter's unified `reasoning` object; elsewhere the OpenAI field. Reasoning text isn't needed back.
+                if (settings.isOpenRouter) {
+                    put(
+                        "reasoning",
+                        mapOf("effort" to effort, "exclude" to true),
+                    )
+                } else {
+                    put("reasoning_effort", effort)
+                }
+            }
             if (settings.isOpenRouter) providerRouting()?.let { put("provider", it) }
         }
 
@@ -130,6 +141,15 @@ class OpenAiCompatibleLlmClient(
             model = model,
             provider = provider,
             truncated = choice.textOrNull("finish_reason") == "length",
+            usage =
+                usage?.let {
+                    LlmUsage(
+                        promptTokens = it.numberOrNull("prompt_tokens")?.toLong(),
+                        completionTokens = it.numberOrNull("completion_tokens")?.toLong(),
+                        cost = it.numberOrNull("cost")?.toDouble(),
+                    )
+                },
+            generationId = root?.textOrNull("id"),
         )
     }
 

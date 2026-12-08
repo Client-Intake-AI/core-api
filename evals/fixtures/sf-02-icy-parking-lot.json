@@ -1,0 +1,27 @@
+{
+  "id": "sf-02-icy-parking-lot",
+  "description": "Complete. Unsalted ice in a plaza parking lot; owner and snow contractor are named.",
+  "kind": "complete",
+  "clientName": "Anselm Rautenbach",
+  "matterType": "pi_slip_and_fall",
+  "answers": {
+    "opposingParties": ["Maplecrest Plaza Holdings Ltd.", "Northern Edge Snow Services Inc."],
+    "occurredOn": "February 6, 2025, around 8 a.m.",
+    "narrative": "I parked at Maplecrest Plaza in Barrie, Ontario to go to the pharmacy. The parking lot had not been salted or plowed after freezing rain overnight. I slipped on the ice between my car and the sidewalk and landed on my wrist. The plaza is owned by Maplecrest Plaza Holdings Ltd., and the sign at the entrance says Northern Edge Snow Services Inc. does the snow clearing.",
+    "outcomeSought": "Damages for my injury",
+    "causeOfFall": "Ice in the parking lot that had not been salted",
+    "location": "The parking lot of Maplecrest Plaza, Barrie",
+    "observedBeforeFall": "The whole lot was icy and there was no salt anywhere",
+    "premisesController": "Maplecrest Plaza Holdings Ltd. owns it and Northern Edge Snow Services Inc. clears the snow",
+    "hazardReported": "unsure",
+    "photosOrVideo": "yes",
+    "injuries": "Broken left wrist",
+    "medicalTreatment": "Royal Victoria Regional Health Centre emergency department, cast for 6 weeks",
+    "lostIncome": "I am self-employed and lost about $4,000 in contracts",
+    "reportedIncident": "no",
+    "contactedInsurer": "no",
+    "signedDocuments": "no",
+    "startedClaim": "no"
+  },
+  "expectedGaps": []
+}
