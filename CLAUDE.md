@@ -23,7 +23,7 @@ JDK 25 is required: the Micronaut 5 Gradle plugin won't run on older JDKs. Local
 - Build + lint + tests + OpenAPI: `./gradlew build`
 - Tests only: `./gradlew test`
 - Run API locally: `docker compose up -d && set -a && . ./.env && set +a && ./gradlew run` (first time: `cp .env.example .env`)
-- Run worker locally: `docker compose up -d && set -a && . ./.env && set +a && ./gradlew runWorker` (first time: `cp .env.example .env`)
+- Run worker locally (needs the `clamav` service from compose, which takes about a minute to load signatures): `docker compose up -d && set -a && . ./.env && set +a && ./gradlew runWorker` (first time: `cp .env.example .env`)
 - Apply migrations locally: `docker compose up -d && set -a && . ./.env && set +a && ./gradlew migrate`
 - Seed the P0 firm (idempotent, run after migrate): `./gradlew seed --args="<firm name>"` (same env as migrate)
 - Create or disable a firm user (Firebase + `app_user`): `./gradlew provisionUser --args="create --email=a@firm.test --name='Jane Doe' --role=lawyer --lso-number=12345A"` or `--args="disable --email=a@firm.test"`. Prints the temporary password once. Same env as the API.
@@ -131,7 +131,7 @@ Built in PRI-13 (`auth/`).
 - `WORKER_CONCURRENCY` (default 4) sets jobs per worker process. Finished jobs stay in the table; there's no clean-up yet.
 - Tests: `JobQueueIntegrationTest` builds `JobWorker` directly against a Testcontainers Postgres with short timings. Give each test its own job type.
 - `jobQueue.activeJob(dsl, type, entityId)` returns the pending or running job's ID, if any.
-- Job types in use: `conflict_check` (`CONFLICT_CHECK_JOB`, entity = submission), handled by `ConflictCheck` and enqueued by public intake and the manual re-run. See "Conflict check". `draft_generation` (`DRAFT_GENERATION_JOB`, entity = draft), handled by `DraftGeneration` and enqueued by `POST /submissions/:id/draft`. See "Draft generation". `attachment_cleanup` (`ATTACHMENT_CLEANUP_JOB`, entity = attachment), handled by `AttachmentCleanup` and enqueued with every upload, due at the end of its link window (`enqueue(..., runAfter = ...)`). See "Attachments".
+- Job types in use: `conflict_check` (`CONFLICT_CHECK_JOB`, entity = submission), handled by `ConflictCheck` and enqueued by public intake and the manual re-run. See "Conflict check". `draft_generation` (`DRAFT_GENERATION_JOB`, entity = draft), handled by `DraftGeneration` and enqueued by `POST /submissions/:id/draft`. See "Draft generation". `attachment_cleanup` (`ATTACHMENT_CLEANUP_JOB`, entity = attachment), handled by `AttachmentCleanup` and enqueued with every upload, due at the end of its link window (`enqueue(..., runAfter = ...)`). See "Attachments". `attachment_scan` (`ATTACHMENT_SCAN_JOB`, entity = attachment), handled by `AttachmentScan` and enqueued when the intake links the attachment. See "Malware scan".
 
 ## Conflict matching
 
@@ -191,11 +191,23 @@ Built in PRI-13 (`auth/`).
 - `POST /public/attachments` (anonymous) `{ filename, mimeType, size }` → 201 `{ attachmentId, uploadUrl, uploadMethod: "PUT", uploadHeaders, expiresAt }`. Type (`ALLOWED_ATTACHMENT_TYPES`: PDF, JPEG, PNG; HEIC is an open decision) and size (`ATTACHMENTS_MAX_SIZE`) are checked first: 422 `VALIDATION_FAILED`, nothing stored or signed. Then one transaction inserts the row for `P0_FIRM_ID` (scan status `pending`) and enqueues its `attachment_cleanup` job. The PUT URL signs `Content-Type` and `Content-Length`, so the store refuses any other type or size.
 - The LLD lists this as `POST /attachments`; it is under `/public` because only `/public/**` is anonymous. CAPTCHA and rate limits (PRI-22) must cover it too.
 - Storage keys are `attachments/<random UUID>`: never the attachment ID, filename, or client name. Keys and signed URLs are as sensitive as client data: never log them (`SignedUrl.toString` hides the URL; `software.amazon.awssdk` logs at `warn`).
-- The intake links uploads (`Attachments.linkProblems` then `link`, in the intake's transaction, rows locked in ID order). Unknown (or another firm's), already linked, expired (older than `ATTACHMENTS_LINK_WINDOW`), or repeated IDs are 422 `VALIDATION_FAILED` on `attachmentIds[i]`, together with the form's other errors; nothing is saved.
+- The intake links uploads (`Attachments.linkProblems` then `link`, in the intake's transaction, rows locked in ID order). `link` also queues each attachment's `attachment_scan` job. Unknown (or another firm's), already linked, expired (older than `ATTACHMENTS_LINK_WINDOW`), or repeated IDs are 422 `VALIDATION_FAILED` on `attachmentIds[i]`, together with the form's other errors; nothing is saved.
 - `attachment_cleanup` runs when the link window ends: if the row is still unlinked it deletes the file, then the row (row locked meanwhile). Linked or already removed attachments are left alone.
-- `GET /submissions/:id/attachments/:attachmentId/url` (any firm user) → 200 `{ url, expiresAt }`: 404/403 for the submission (`fetchFirmOwned`), 404 for an attachment not on it, 409 `INVALID_STATE` unless `scan_status` is `clean`. Until the malware scan (PRI-27) exists, nothing is `clean`, so nothing downloads. The URL downloads as `<attachmentId>.<ext>` with the stored type, never the client's filename.
+- `GET /submissions/:id/attachments/:attachmentId/url` (any firm user) → 200 `{ url, expiresAt }`: 404/403 for the submission (`fetchFirmOwned`), 404 for an attachment not on it, 409 `INVALID_STATE` unless `scan_status` is `clean` (set only by the malware scan, below). The URL downloads as `<attachmentId>.<ext>` with the stored type, never the client's filename.
 - Config: `STORAGE_*` (endpoint, region, bucket, keys, `STORAGE_PATH_STYLE` for MinIO; API and worker), `ATTACHMENTS_*`. Signed URLs live at most 15 minutes and the link window must outlast the upload URL (`attachmentSettingsProblems`, checked at startup). The bucket must be in Canada and allow CORS `PUT`/`GET` from the core-web-app origin. Local: `minio` and `minio-bucket` in `compose.yaml`.
 - Tests: `AttachmentIntegrationTest` (Postgres and MinIO; PUTs and GETs the signed URLs). Simulate the scan by setting `scan_status` directly. `application-test.properties` points storage nowhere: signing needs no connection.
+
+## Malware scan
+
+`attachments/AttachmentScan.kt` and `AttachmentScanner.kt` (PRI-27, LLD §10): every linked attachment is scanned before firm users can open it.
+
+- The `attachment_scan` job streams the file from the bucket to the `AttachmentScanner` bean (`ClamdScanner`: clamd's `INSTREAM` over TCP, one connection per scan) and checks its first bytes (`detectFileType`) against the declared `mime`. Scanning happens outside any transaction; the result is written with the row locked, only if it is still `pending`.
+- Outcomes: `clean` (download URL works); `infected` for malware **or** a type mismatch: one `attachment_infected` event (entity `attachment`, system actor, metadata `submissionId`, `scanFinding` = `malware`/`type_mismatch`) in the same transaction, then the file is deleted from the bucket after commit. The row stays. Scanner outage (`SCANNER_UNAVAILABLE`), a clamd error reply (`SCANNER_ERROR`), or a file not in the bucket (`FILE_MISSING`) fail the attempt; the queue retries, then `onFailed` sets `failed` (only from `pending`). Nothing is ever `clean` without a verdict, and the scan never touches the submission.
+- Idempotent: `clean` and `failed` are left alone; `infected` re-deletes the file (a crash between commit and delete).
+- The signature name clamd reports is not kept or logged. Logs carry the attachment ID, `scanStatus`, and `scanFinding` only.
+- Config (worker only): `CLAMD_HOST`, `CLAMD_PORT` (3310), `CLAMD_TIMEOUT` (60s). clamd's `StreamMaxLength` must be at least `ATTACHMENTS_MAX_SIZE`. The scanner reads client files: run it next to the worker, in Canada. Local: `clamav` in `compose.yaml`.
+- Images: `clamav/clamav-debian` (multi-arch, signatures bundled). `clamav/clamav` has no arm64 build.
+- Tests: Micronaut tests get `FakeAttachmentScanner` (test env, replaces `ClamdScanner`): content containing `EICAR_TEST_FILE` is infected, anything else clean. `AttachmentScanIntegrationTest` covers each outcome (outage = a `ClamdScanner` pointed at a closed port); `ClamavIntegrationTest` runs `ClamdScanner` against real ClamAV (pinned by digest, `CLAMAV_NO_FRESHCLAMD` so signatures don't change between runs); `AttachmentScannerTest` covers the protocol against a stub socket and the file signatures.
 
 ## Conflict resolution and authorization
 
@@ -282,7 +294,7 @@ Built in PRI-13 (`auth/`).
 ## Testing
 
 - Unit tests for pure logic (matching, Form 14A assembly, state machine, guard).
-- Integration tests with Testcontainers: Postgres, MinIO (storage), ClamAV (scanner). MinIO no longer publishes images on Docker Hub: tests use Chainguard's build pinned by digest (`MINIO_IMAGE` in `AttachmentIntegrationTest`), and `compose.yaml` its `latest`.
+- Integration tests with Testcontainers: Postgres, MinIO (storage), ClamAV (scanner; `clamav/clamav-debian` pinned by digest in `ClamavIntegrationTest`, about 20s to start). MinIO no longer publishes images on Docker Hub: tests use Chainguard's build pinned by digest (`MINIO_IMAGE` in `AttachmentIntegrationTest`), and `compose.yaml` its `latest`.
 - Status and guard rules use table-driven tests that mirror the matrix below.
 - CI never calls a live LLM. Use a mocked OpenAI-compatible server. The eval suite and model comparison (PRI-15) is the only thing that calls real models, with synthetic fixtures only, and it runs on demand or nightly.
 - CAPTCHA and the malware scanner have fakes for local and CI use; the CAPTCHA fake must refuse to run in production.

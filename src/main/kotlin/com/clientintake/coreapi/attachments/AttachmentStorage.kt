@@ -4,10 +4,12 @@ import jakarta.inject.Singleton
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest
 import software.amazon.awssdk.services.s3.model.GetObjectRequest
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException
 import software.amazon.awssdk.services.s3.model.PutObjectRequest
 import software.amazon.awssdk.services.s3.presigner.S3Presigner
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest
+import java.io.InputStream
 import java.time.Duration
 import java.time.Instant
 
@@ -84,6 +86,20 @@ class AttachmentStorage(
             )
         return SignedUrl(signed.url().toString(), signed.expiration())
     }
+
+    /** The file at [key], streamed from the bucket, or null when there is none. The caller closes it. */
+    fun open(key: String): InputStream? =
+        try {
+            s3.getObject(
+                GetObjectRequest
+                    .builder()
+                    .bucket(settings.bucket)
+                    .key(key)
+                    .build(),
+            )
+        } catch (_: NoSuchKeyException) {
+            null
+        }
 
     /** Deletes the file at [key]. Succeeds when there is none (never uploaded, or already deleted). */
     fun delete(key: String) {

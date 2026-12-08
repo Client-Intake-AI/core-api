@@ -112,7 +112,10 @@ class Attachments(
         }
     }
 
-    /** Links [ids] to [submissionId]. Only after [linkProblems] found none, in the same transaction. */
+    /**
+     * Links [ids] to [submissionId] and queues each one's malware scan. Only after [linkProblems] found none, in the
+     * same transaction.
+     */
     fun link(
         tx: DSLContext,
         ids: List<UUID>,
@@ -126,6 +129,8 @@ class Attachments(
                 .where(ATTACHMENT.ID.`in`(ids), ATTACHMENT.SUBMISSION_ID.isNull)
                 .execute()
         check(linked == ids.size) { "attachments changed after linkProblems" }
+        // Scanned before any firm user can open them (PRI-27), queued with the link so it can't be lost.
+        for (id in ids) jobQueue.enqueue(tx, ATTACHMENT_SCAN_JOB, id)
     }
 
     /**
