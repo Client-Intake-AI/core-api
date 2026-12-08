@@ -1,0 +1,103 @@
+package com.clientintake.coreapi.drafting
+
+import com.clientintake.coreapi.intake.IntakePayloads
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+/** How a validated analysis becomes the draft's Form 14A (PRI-29). Synthetic data only. */
+class DraftAssemblyTest {
+    private fun analysis(
+        relief: List<String> = listOf("General damages of [AMOUNT OF GENERAL DAMAGES TO BE CONFIRMED]"),
+        materialFacts: List<String> = listOf("On [DATE OF THE COLLISION TO BE CONFIRMED], the vehicles collided."),
+        gaps: List<String> = emptyList(),
+    ) = DraftAnalysis(
+        caseSummary = "Collision.",
+        relief = relief,
+        materialFacts = materialFacts,
+        causesOfAction = emptyList(),
+        limitationAssessment = "Confirm the date.",
+        gaps = gaps,
+    )
+
+    private fun body(analysis: DraftAnalysis) =
+        renderForm14AText(
+            buildForm14A(
+                draftForm14AInput(NEGLIGENCE_TEMPLATE, "Zebulon Testclient", listOf("Northgate Inc."), analysis, "Toronto", false),
+            ),
+        )
+
+    @Test
+    fun `every gap appears as a bracketed placeholder in the body`() {
+        val gaps =
+            listOf(
+                "Date of the collision",
+                "Amount of general damages",
+                "Name of the other driver",
+                "Particulars of the injuries [e.g. fractures]",
+            )
+
+        val body = body(analysis(gaps = gaps))
+
+        val placeholders = Regex("""\[[^\[\]]*]""").findAll(body).map { it.value.lowercase() }.toList()
+        gaps.forEach { gap ->
+            val words =
+                gap
+                    .lowercase()
+                    .replace(Regex("""\[.*]"""), "")
+                    .split(" ")
+                    .filter { it.length >= 4 }
+            assertTrue(placeholders.any { p -> words.all { it in p } }, "No placeholder for: $gap")
+        }
+    }
+
+    @Test
+    fun `a gap the model already placed is not added again`() {
+        val input =
+            draftForm14AInput(
+                NEGLIGENCE_TEMPLATE,
+                "Zebulon Testclient",
+                emptyList(),
+                analysis(gaps = listOf("Date of the collision", "Amount of general damages")),
+                "",
+                false,
+            )
+
+        assertEquals(analysis().materialFacts, input.materialFacts)
+    }
+
+    @Test
+    fun `a gap is added when no placeholder names all of it`() {
+        val facts = listOf("On [DATE TO BE CONFIRMED], the vehicles collided.")
+
+        val added = unplacedGapPlaceholders(listOf("Date of the surgery"), facts)
+
+        assertEquals(listOf("[FACT TO OBTAIN: Date of the surgery]"), added)
+    }
+
+    @Test
+    fun `relief falls back to the template's standard relief when the model returns none`() {
+        val input = draftForm14AInput(NEGLIGENCE_TEMPLATE, "Zebulon Testclient", emptyList(), analysis(relief = listOf(" ")), "", true)
+
+        assertEquals(NEGLIGENCE_TEMPLATE.standardRelief, input.relief)
+        assertTrue(input.simplified)
+    }
+
+    @Test
+    fun `statutes come from the template, the client is the plaintiff, and the place of trial is used`() {
+        val body = body(analysis())
+
+        assertTrue(body.contains("pleads and relies upon the ${NEGLIGENCE_TEMPLATE.statutes.joinToString("; the ")}."))
+        assertTrue(body.contains("Zebulon Testclient\n"))
+        assertTrue(body.contains("TO:     Northgate Inc."))
+        assertTrue(body.contains("tried at Toronto, Ontario."))
+    }
+
+    @Test
+    fun `the defendants are the opposing parties from the answers`() {
+        val answers = IntakePayloads.toNode(mapOf("opposingParties" to listOf("Northgate Inc.", "A. Driver")))
+
+        assertEquals(listOf("Northgate Inc.", "A. Driver"), defendantsFrom(answers))
+        assertEquals(emptyList<String>(), defendantsFrom(IntakePayloads.toNode(emptyMap<String, Any>())))
+    }
+}
