@@ -5,6 +5,7 @@ import com.clientintake.coreapi.audit.AuditEntity
 import com.clientintake.coreapi.audit.AuditLog
 import com.clientintake.coreapi.db.jooq.enums.ConflictResolution
 import com.clientintake.coreapi.db.jooq.enums.ConflictStatus
+import com.clientintake.coreapi.db.jooq.enums.DraftStatus
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus.AUTHORIZED
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus.CERTIFIED
@@ -87,7 +88,8 @@ class GatedEndpointGuardIntegrationTest : TestPropertyProvider {
 
     /**
      * A firm with a signed-in lawyer and one submission in [status] that meets every endpoint's stored-state
-     * preconditions: the conflict check is `resolved`, a lawyer authorized it, and it has a certified draft.
+     * preconditions: the conflict check is `resolved`, a lawyer authorized it, and its only draft is completed and
+     * certified.
      */
     private inner class Scenario(
         status: SubmissionStatus,
@@ -96,7 +98,7 @@ class GatedEndpointGuardIntegrationTest : TestPropertyProvider {
         val uid = UUID.randomUUID().toString()
         val lawyer = fixtures.lawyer(firm, uid)
         val submission = fixtures.submission(firm, status)
-        val draft = fixtures.draft(submission)
+        val draft = fixtures.draft(submission, status = DraftStatus.COMPLETED)
 
         init {
             setConflictStatus(ConflictStatus.RESOLVED)

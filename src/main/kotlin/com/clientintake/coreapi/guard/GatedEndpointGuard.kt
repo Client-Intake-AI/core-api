@@ -2,6 +2,7 @@ package com.clientintake.coreapi.guard
 
 import com.clientintake.coreapi.auth.CurrentUser
 import com.clientintake.coreapi.db.jooq.enums.ConflictResolution
+import com.clientintake.coreapi.db.jooq.enums.DraftStatus
 import com.clientintake.coreapi.db.jooq.tables.records.SubmissionRecord
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
 import com.clientintake.coreapi.db.jooq.tables.references.DRAFT
@@ -20,7 +21,9 @@ import java.util.UUID
  * 1. 401: done earlier by Micronaut Security (no [CurrentUser] without a valid token).
  * 2. 403 `FORBIDDEN`: a lawyer-only endpoint and the user isn't a lawyer, or the submission belongs to another firm
  *    (404 `NOT_FOUND` if it doesn't exist).
- * 3. 409 `INVALID_STATE`: the status doesn't allow the endpoint ([GatedEndpoint.allowedStatuses], LLD §9.2).
+ * 3. 409 `INVALID_STATE`: the status doesn't allow the endpoint ([GatedEndpoint.allowedStatuses], LLD §9.2), or the
+ *    endpoint needs the latest completed draft and the path's draft isn't it
+ *    ([GatedEndpoint.latestCompletedDraftOnly]).
  * 4. 409 `MATTER_DECLINED`: a current conflict match is resolved as `decline`.
  * 5. 422 `PRECONDITION_FAILED`: the endpoint's preconditions, then the request's own, all reported together as
  *    `fields`.
@@ -52,6 +55,7 @@ class GatedEndpointGuard(
             val submission = lockSubmission(tx, user, draftId?.let { submissionOfDraft(tx, it) } ?: id)
             val ctx = GuardContext(tx, user, submission, draftId)
             checkStatus(endpoint, submission)
+            if (endpoint.latestCompletedDraftOnly) checkLatestCompletedDraft(tx, submission.id!!, draftId!!)
             checkNotDeclined(tx, submission.id!!)
             checkPreconditions(ctx, endpoint.preconditions + preconditions)
             handler(ctx)
@@ -97,6 +101,30 @@ class GatedEndpointGuard(
                 "A submission in ${status.literal} does not allow ${endpoint.name.lowercase()}",
             )
         }
+    }
+
+    // Any newer version blocks, whatever its status: a queued or running one may still complete, and a failed one means
+    // the lawyer asked for a new draft. The submission lock keeps new versions out until the transaction ends.
+    private fun checkLatestCompletedDraft(
+        tx: DSLContext,
+        submissionId: UUID,
+        draftId: UUID,
+    ) {
+        val (version, status) =
+            tx
+                .select(DRAFT.VERSION, DRAFT.STATUS)
+                .from(DRAFT)
+                .where(DRAFT.ID.eq(draftId))
+                .fetchSingle()
+        val newer =
+            tx.fetchExists(DRAFT, DRAFT.SUBMISSION_ID.eq(submissionId).and(DRAFT.VERSION.gt(version)))
+        val problem =
+            when {
+                newer -> "A newer draft version exists"
+                status != DraftStatus.COMPLETED -> "The draft is ${status!!.literal}, not completed"
+                else -> return
+            }
+        throw ApiException(HttpStatus.CONFLICT, "INVALID_STATE", problem)
     }
 
     // Superseded matches are ignored, as everywhere else: a match a re-check no longer finds no longer applies.
