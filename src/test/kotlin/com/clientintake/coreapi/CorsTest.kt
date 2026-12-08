@@ -49,7 +49,7 @@ class CorsTest {
         val response = client.send(HttpRequest.GET<Any>("/health").header(HttpHeaders.ORIGIN, "https://allowed.example"))
 
         assertEquals("https://allowed.example", response.headers[HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN])
-        assertEquals("X-Request-Id", response.headers[HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS])
+        assertEquals(listOf("X-Request-Id", "Retry-After"), response.headers.getAll(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS))
     }
 
     @Test

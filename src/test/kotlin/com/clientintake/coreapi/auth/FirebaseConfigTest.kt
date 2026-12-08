@@ -42,6 +42,8 @@ class FirebaseConfigTest {
                             // A valid production LLM config, so only Firebase can stop the start.
                             "llm.model" to "vendor/model",
                             "llm.providers" to "SomeProvider",
+                            "captcha.provider" to "turnstile",
+                            "captcha.secret" to "captcha-secret",
                         ),
                     ).start()
                     .close()

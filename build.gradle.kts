@@ -42,6 +42,9 @@ dependencies {
         exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
     }
     implementation("software.amazon.awssdk:url-connection-client")
+    // Per-IP rate limits on /public/** (PRI-22): token buckets, kept in a bounded, expiring cache.
+    implementation("com.bucket4j:bucket4j_jdk17-core:8.23.0")
+    implementation("com.github.ben-manes.caffeine:caffeine")
     implementation("io.micronaut.validation:micronaut-validation")
     implementation("jakarta.validation:jakarta.validation-api")
     implementation("org.jetbrains.kotlin:kotlin-reflect:$kotlinVersion")

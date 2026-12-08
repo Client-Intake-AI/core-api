@@ -25,6 +25,7 @@ import com.clientintake.coreapi.support.TestResponse
 import com.clientintake.coreapi.support.connect
 import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.send
+import com.clientintake.coreapi.support.withCaptcha
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.MediaType
 import io.micronaut.http.client.HttpClient
@@ -251,7 +252,8 @@ class ConflictCheckIntegrationTest : TestPropertyProvider {
             client.send(
                 HttpRequest
                     .POST("/public/intake", IntakePayloads.toJson(IntakePayloads.request()))
-                    .contentType(MediaType.APPLICATION_JSON_TYPE),
+                    .contentType(MediaType.APPLICATION_JSON_TYPE)
+                    .withCaptcha(),
             )
         assertEquals(201, response.status, response.body)
         val id = UUID.fromString(json(response).get("reference")!!.stringValue)
