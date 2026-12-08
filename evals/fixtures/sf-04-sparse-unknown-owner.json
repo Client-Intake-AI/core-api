@@ -1,0 +1,54 @@
+{
+  "id": "sf-04-sparse-unknown-owner",
+  "description": "Sparse. No date and no defendant name: the client doesn't know who owns or runs the mall.",
+  "kind": "sparse",
+  "clientName": "Leopold Abernathy-Chukwu",
+  "matterType": "pi_slip_and_fall",
+  "answers": {
+    "opposingParties": [
+      "Whoever owns the mall"
+    ],
+    "occurredOn": "Not sure",
+    "narrative": "I slipped on a wet floor near the food court of a shopping mall in Brampton, Ontario. The floor had just been mopped and there was no sign. I don't know who owns or runs the mall.",
+    "causeOfFall": "Wet floor that had just been mopped",
+    "location": "Near the food court of a shopping mall in Brampton",
+    "observedBeforeFall": "No wet floor sign",
+    "premisesController": "I don't know",
+    "hazardReported": "no",
+    "photosOrVideo": "no",
+    "injuries": "Bruised tailbone and a sprained wrist"
+  },
+  "expectedGaps": [
+    {
+      "fact": "date of the fall",
+      "gapTerms": [
+        "date",
+        "when",
+        "year",
+        "month",
+        "day"
+      ],
+      "placeholderTerms": [
+        "DATE",
+        "YEAR",
+        "DAY",
+        "MONTH"
+      ]
+    },
+    {
+      "fact": "name of the occupier or owner",
+      "gapTerms": [
+        "owner",
+        "occupier",
+        "name",
+        "identity"
+      ],
+      "placeholderTerms": [
+        "OWNER",
+        "OCCUPIER",
+        "NAME",
+        "DEFENDANT"
+      ]
+    }
+  ]
+}

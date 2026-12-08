@@ -1,0 +1,29 @@
+{
+  "id": "sf-03-broken-stair",
+  "description": "Complete. Broken stair tread in an apartment building after repeated complaints to the landlord.",
+  "kind": "complete",
+  "clientName": "Philippa Szymanski-Grant",
+  "matterType": "pi_slip_and_fall",
+  "answers": {
+    "opposingParties": ["Harbourline Property Management Corp."],
+    "othersInvolved": ["Augustin Ferreira"],
+    "occurredOn": "September 30, 2024",
+    "narrative": "I live at 88 Tamarack Lane in Sudbury, Ontario. The third step of the back stairwell had a cracked tread and the handrail was loose. I complained to the building superintendent, Augustin Ferreira, twice in August. On September 30, 2024 the tread broke when I stepped on it and I fell down the stairs.",
+    "outcomeSought": "Compensation for my injuries and medical costs",
+    "causeOfFall": "A cracked stair tread that broke under me",
+    "location": "Back stairwell of 88 Tamarack Lane, Sudbury",
+    "observedBeforeFall": "The tread had been cracked for weeks and the handrail was loose",
+    "premisesController": "Harbourline Property Management Corp. manages the building",
+    "hazardReported": "yes",
+    "photosOrVideo": "yes",
+    "maintenancePractices": "I reported the step to the superintendent twice in August and nothing was fixed",
+    "injuries": "Sprained ankle and a torn knee ligament",
+    "medicalTreatment": "Health Sciences North emergency department, knee brace, physiotherapy costing $1,860",
+    "lostIncome": "None",
+    "reportedIncident": "yes",
+    "contactedInsurer": "no",
+    "signedDocuments": "no",
+    "startedClaim": "no"
+  },
+  "expectedGaps": []
+}

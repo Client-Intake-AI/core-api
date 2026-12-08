@@ -1,0 +1,66 @@
+{
+  "id": "mv-06-sparse-no-amounts",
+  "description": "Sparse. Approximate date only, and expenses mentioned with no amounts.",
+  "kind": "sparse",
+  "clientName": "Mireille Achterberg",
+  "matterType": "pi_motor_vehicle",
+  "answers": {
+    "opposingParties": [
+      "Desmond Kerrigan-Lowe"
+    ],
+    "occurredOn": "Sometime in the spring",
+    "narrative": "Desmond Kerrigan-Lowe was reversing out of a driveway on Lakeview Crescent in Oakville, Ontario and backed into my car while I was driving past. I had to rent a car for a while and pay for physiotherapy myself.",
+    "vehicles": [
+      {
+        "clientInVehicle": "yes",
+        "driver": "Me",
+        "actions": "Driving past the driveway"
+      },
+      {
+        "clientInVehicle": "no",
+        "driver": "Desmond Kerrigan-Lowe",
+        "actions": "Reversed out of the driveway without looking"
+      }
+    ],
+    "policeAttended": "unsure",
+    "injuries": "Neck strain and headaches",
+    "medicalTreatment": "Physiotherapy, I paid for it myself",
+    "lostIncome": "I missed some shifts but I don't know how much",
+    "accidentBenefitsClaim": "no"
+  },
+  "expectedGaps": [
+    {
+      "fact": "exact date of the collision",
+      "gapTerms": [
+        "date",
+        "when",
+        "year",
+        "month",
+        "day"
+      ],
+      "placeholderTerms": [
+        "DATE",
+        "YEAR",
+        "DAY",
+        "MONTH"
+      ]
+    },
+    {
+      "fact": "amounts of rental, physiotherapy, and lost wages",
+      "gapTerms": [
+        "amount",
+        "cost",
+        "expense",
+        "income",
+        "wage"
+      ],
+      "placeholderTerms": [
+        "AMOUNT",
+        "COST",
+        "EXPENSE",
+        "INCOME",
+        "$"
+      ]
+    }
+  ]
+}

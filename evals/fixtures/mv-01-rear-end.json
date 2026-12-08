@@ -1,0 +1,33 @@
+{
+  "id": "mv-01-rear-end",
+  "description": "Complete. Rear-ended at a red light by a named driver; stated lost income.",
+  "kind": "complete",
+  "clientName": "Ottilie Vandermeer",
+  "matterType": "pi_motor_vehicle",
+  "answers": {
+    "opposingParties": ["Bramwell Castellanos"],
+    "othersInvolved": ["Quill Ridge Logistics Inc."],
+    "occurredOn": "March 14, 2025",
+    "narrative": "I was stopped at a red light on Kingsway Avenue at Pellatt Road in Hamilton, Ontario, around 5:30 in the evening. A delivery van driven by Bramwell Castellanos hit the back of my car without braking. He told the police he was looking at his phone. The van belongs to his employer, Quill Ridge Logistics Inc.",
+    "outcomeSought": "Compensation for my injuries and the wages I lost.",
+    "vehicles": [
+      {"clientInVehicle": "yes", "description": "2019 Honda Civic", "driver": "Me", "directionOfTravel": "Eastbound", "actions": "Stopped at the red light"},
+      {"clientInVehicle": "no", "description": "White cargo van", "driver": "Bramwell Castellanos", "directionOfTravel": "Eastbound", "actions": "Did not brake and hit my rear bumper"}
+    ],
+    "trafficSignals": "The light was red for us",
+    "pointOfImpact": "Rear of my car",
+    "policeAttended": "yes",
+    "policeDetails": "Hamilton Police Service attended and charged the other driver with careless driving.",
+    "witnesses": "Delphine Arsenault, who was in the car beside me",
+    "insurance": "My insurer is Lakeshore Mutual",
+    "accidentBenefitsClaim": "yes",
+    "injuries": "Whiplash, a concussion, and lower back pain",
+    "medicalTreatment": "Emergency room at Hamilton General Hospital, then physiotherapy twice a week",
+    "lostIncome": "I missed 6 weeks of work as a dental hygienist, about $7,800 in wages",
+    "reportedIncident": "yes",
+    "contactedInsurer": "yes",
+    "signedDocuments": "no",
+    "startedClaim": "no"
+  },
+  "expectedGaps": []
+}

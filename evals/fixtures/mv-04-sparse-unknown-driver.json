@@ -1,0 +1,65 @@
+{
+  "id": "mv-04-sparse-unknown-driver",
+  "description": "Sparse. No date and no defendant name: the other driver is only described.",
+  "kind": "sparse",
+  "clientName": "Bartholomew Oyelaran",
+  "matterType": "pi_motor_vehicle",
+  "answers": {
+    "opposingParties": [
+      "The driver of the red sedan"
+    ],
+    "occurredOn": "I don't remember the exact date",
+    "narrative": "A red sedan ran a stop sign and hit the side of my car at an intersection in Mississauga, Ontario. The driver gave me a piece of paper with his insurance but I lost it.",
+    "vehicles": [
+      {
+        "clientInVehicle": "yes",
+        "driver": "Me",
+        "actions": "Driving through the intersection"
+      },
+      {
+        "clientInVehicle": "no",
+        "description": "Red sedan",
+        "actions": "Ran the stop sign"
+      }
+    ],
+    "trafficSignals": "Stop sign for the other driver",
+    "policeAttended": "no",
+    "injuries": "Shoulder injury, I still can't lift my arm properly",
+    "reportedIncident": "no",
+    "contactedInsurer": "unsure",
+    "signedDocuments": "no",
+    "startedClaim": "no"
+  },
+  "expectedGaps": [
+    {
+      "fact": "date of the collision",
+      "gapTerms": [
+        "date",
+        "when",
+        "year",
+        "month",
+        "day"
+      ],
+      "placeholderTerms": [
+        "DATE",
+        "YEAR",
+        "DAY",
+        "MONTH"
+      ]
+    },
+    {
+      "fact": "defendant driver's name",
+      "gapTerms": [
+        "name",
+        "identity",
+        "identify"
+      ],
+      "placeholderTerms": [
+        "NAME",
+        "DEFENDANT",
+        "DRIVER",
+        "IDENTITY"
+      ]
+    }
+  ]
+}

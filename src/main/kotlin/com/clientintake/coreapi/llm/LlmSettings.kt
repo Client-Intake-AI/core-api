@@ -25,6 +25,11 @@ data class LlmSettings(
     val providers: List<String>,
     /** OpenRouter only: route only to providers with zero data retention. Required outside dev and test. */
     val requireZdr: Boolean,
+    /**
+     * Reasoning effort (`none`, `minimal`, `low`, ...) for models that reason; null leaves the model's default. Run
+     * production with the setting the model was evaluated with (PRI-15).
+     */
+    val reasoningEffort: String? = null,
 ) {
     /** OpenRouter-only request settings (provider routing) are sent only when this is true. */
     val isOpenRouter: Boolean
@@ -33,7 +38,7 @@ data class LlmSettings(
     // The API key is a secret: keep it out of toString (and so out of logs and exception messages).
     override fun toString() =
         "LlmSettings(baseUrl=$baseUrl, model=$model, maxTokens=$maxTokens, structuredOutput=$structuredOutput, " +
-            "providers=$providers, requireZdr=$requireZdr)"
+            "providers=$providers, requireZdr=$requireZdr, reasoningEffort=$reasoningEffort)"
 }
 
 /**
@@ -60,6 +65,7 @@ class LlmSettingsFactory {
         @Value("\${llm.structured-output}") structuredOutput: Boolean,
         @Value("\${llm.providers:}") providers: String,
         @Value("\${llm.require-zdr}") requireZdr: Boolean,
+        @Value("\${llm.reasoning-effort:}") reasoningEffort: String,
         environment: Environment,
     ): LlmSettings {
         val settings =
@@ -71,6 +77,7 @@ class LlmSettingsFactory {
                 structuredOutput = structuredOutput,
                 providers = providers.split(',').map { it.trim() }.filter { it.isNotEmpty() },
                 requireZdr = requireZdr,
+                reasoningEffort = reasoningEffort.trim().ifEmpty { null },
             )
         if (environment.activeNames.none { it == "dev" || it == "test" }) {
             val problems = llmSettingsProblems(settings)

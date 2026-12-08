@@ -218,7 +218,18 @@ Built in PRI-13 (`auth/`).
 - Code outside `llm/` uses `LlmClient`, never a vendor SDK. `OpenAiCompatibleLlmClient` posts to `{LLM_BASE_URL}/chat/completions` with the `llm` Micronaut HTTP client (read timeout `LLM_TIMEOUT`). Switching OpenRouter ↔ vLLM/Ollama/other is config only (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`).
 - OpenRouter is detected by host. Only then is the `provider` object sent: `only` + `allow_fallbacks: false` from `LLM_PROVIDERS`, and `zdr: true` + `data_collection: deny` when `LLM_REQUIRE_ZDR` (default true). Outside the `dev` and `test` environments (so in the API and the worker), startup fails without `LLM_MODEL`, or with OpenRouter unless ZDR is required and at least one provider is pinned (`llmSettingsProblems`).
 - Logs: one `llm call` line per request (model, provider, generation ID, token counts, cost, latency, or the error code and exception class) and one `draft analysis attempt` line per attempt (valid, problem count). Never messages, output, validation problems (they quote output), or provider error bodies. `LlmMessage`, `LlmCompletion`, `DraftingIntake`, and `DraftAnalysis` keep content out of `toString`.
+- `LLM_REASONING_EFFORT` (`llm.reasoning-effort`) sets reasoning for models that reason: OpenRouter's `reasoning.effort`, `reasoning_effort` elsewhere. Run production with the setting the model was evaluated with. `LlmCompletion` carries `usage` (tokens, cost) and `generationId`.
 - Tests: `FakeLlmServer` (test support) is the mocked OpenAI-compatible server. To exercise OpenRouter's request shape against it, set `llm.base-url` to OpenRouter and `micronaut.http.services.llm.url` to the fake (see `OpenAiCompatibleLlmClientTest`).
+
+## Drafting evals
+
+`evals/` and `src/test/kotlin/.../evals/` (PRI-15): the suite that chose the production model and now guards it. See `evals/README.md`.
+
+- `./gradlew runEvals --args="..."` runs synthetic fixtures (`evals/fixtures/`) through `DraftAnalysisGenerator` and the Form 14A shell for each model, checks every output (schema, invented facts, case citations, statutes, gap detection), and writes a Markdown report. It exits 1 when the production model misses a threshold. Only it may turn ZDR off and leave providers unpinned (synthetic data only).
+- Thresholds (`Thresholds` in `EvalReport.kt`, agreed before any run): 0 invented facts, ≥95% schema-valid after retry, ≥90% gap detection. Don't change them without saying so in the PR.
+- Responses are saved in `evals/responses/` (gitignored) and reused for the same request, so re-scoring is free; a new `PROMPT_VERSION` means new calls. Any prompt change needs an eval run before merge, and its report in `evals/reports/`.
+- The checkers are unit-tested in `./gradlew test`; the live runner never runs per PR (`.github/workflows/evals.yml`: weekly and by hand, key from the `OPENROUTER_API_KEY` secret).
+- `LLM_MODEL` defaults to `google/gemma-4-31b-it` (prompt v3, reasoning off), pending counsel review of `evals/golden/pending-review/`. Production pins `LLM_PROVIDERS=Parasail,Makora,Friendli` (strict ZDR; US-based).
 
 ## Testing
 
@@ -296,7 +307,7 @@ Flag these in the PR if a ticket runs into them:
 - Fuzzy matching beyond token overlap — PRI-9
 - Whether the PI templates should list the Limitations Act, 2002: until they do, the limitation assessment can't name it (statutes come only from the template) — PRI-10, PRI-11
 
-External blockers (build against fakes until resolved): an LLM provider account (OpenRouter by default; model chosen in PRI-15), CAPTCHA keys, Canadian hosting and object storage, counsel review of the PI template and Form 14A shell, final PI question set.
+External blockers (build against fakes until resolved): counsel review of the PRI-15 model's drafts (`evals/golden/pending-review/`), CAPTCHA keys, Canadian hosting and object storage, counsel review of the PI template and Form 14A shell, final PI question set.
 
 ## Ticket map (M1 backend)
 

@@ -1,0 +1,31 @@
+{
+  "id": "mv-02-left-turn",
+  "description": "Complete. Other driver turned left across the client's lane; owner and driver differ.",
+  "kind": "complete",
+  "clientName": "Teodor Halvorsen-Mbeki",
+  "matterType": "pi_motor_vehicle",
+  "answers": {
+    "opposingParties": ["Winifred Ashgrove", "Ashgrove Florals Ltd."],
+    "occurredOn": "June 3, 2024",
+    "narrative": "I was driving south on Wellington Street in London, Ontario through the intersection at Horton Street on a green light. Winifred Ashgrove was coming north and turned left in front of me. Her pickup truck is registered to her company, Ashgrove Florals Ltd. My car was written off.",
+    "outcomeSought": "Damages for my injuries, my car, and my physiotherapy costs",
+    "vehicles": [
+      {"clientInVehicle": "yes", "description": "2016 Toyota Corolla", "driver": "Me", "directionOfTravel": "Southbound", "actions": "Going straight on a green light"},
+      {"clientInVehicle": "no", "description": "Grey pickup truck", "driver": "Winifred Ashgrove", "directionOfTravel": "Northbound", "actions": "Turned left in front of me without yielding"}
+    ],
+    "trafficSignals": "Green light, no advance arrow",
+    "pointOfImpact": "Front of my car hit the passenger side of the truck",
+    "policeAttended": "yes",
+    "policeDetails": "London Police Service took a report",
+    "witnesses": "None that I know of",
+    "accidentBenefitsClaim": "yes",
+    "injuries": "Fractured left wrist and bruised ribs",
+    "medicalTreatment": "Cast for 8 weeks at Victoria Hospital, physiotherapy costing $2,450 so far",
+    "lostIncome": "None, I am retired",
+    "reportedIncident": "yes",
+    "contactedInsurer": "yes",
+    "signedDocuments": "unsure",
+    "startedClaim": "no"
+  },
+  "expectedGaps": []
+}

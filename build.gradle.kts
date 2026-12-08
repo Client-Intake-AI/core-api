@@ -163,6 +163,17 @@ tasks.register<Test>("integrationTest") {
     useJUnitPlatform { includeTags("integration") }
 }
 
+// The drafting eval suite (PRI-15): calls real models through OpenRouter, so it never runs in `build` or per PR.
+// It lives in the test source set so its checkers are unit-tested by `test`. See evals/README.md.
+tasks.register<JavaExec>("runEvals") {
+    group = "verification"
+    description = "Runs the drafting evals against OpenRouter models and writes the comparison report."
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "com.clientintake.coreapi.evals.EvalMainKt"
+    workingDir = projectDir
+    outputs.upToDateWhen { false }
+}
+
 ktlint {
     filter { exclude { it.file.path.contains("/build/") } }
 }

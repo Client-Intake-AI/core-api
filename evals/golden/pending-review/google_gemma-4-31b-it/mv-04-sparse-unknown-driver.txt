@@ -1,0 +1,73 @@
+PENDING COUNSEL REVIEW. Model google/gemma-4-31b-it (NextBit), prompt v3, template negligence v1, fixture mv-04-sparse-unknown-driver, run 1, 2026-12-08T03:19:43.737372Z.
+
+ONTARIO
+SUPERIOR COURT OF JUSTICE
+
+Court File No. __________
+
+B E T W E E N:
+
+Bartholomew Oyelaran
+                                        Plaintiff
+
+- and -
+
+The driver of the red sedan
+                                        Defendant
+
+____________________________________________________________
+STATEMENT OF CLAIM
+____________________________________________________________
+
+TO THE DEFENDANT
+
+A LEGAL PROCEEDING HAS BEEN COMMENCED AGAINST YOU by the plaintiff. The claim made against you is set out in the following pages.
+
+IF YOU WISH TO DEFEND THIS PROCEEDING, you or an Ontario lawyer acting for you must prepare a statement of defence in Form 18A prescribed by the Rules of Civil Procedure, serve it on the plaintiff's lawyer or, where the plaintiff does not have a lawyer, serve it on the plaintiff, and file it, with proof of service in this court office, WITHIN TWENTY DAYS after this statement of claim is served on you, if you are served in Ontario.
+
+If you are served in another province or territory of Canada or in the United States of America, the period for serving and filing your statement of defence is forty days. If you are served outside Canada and the United States of America, the period is sixty days.
+
+Instead of serving and filing a statement of defence, you may serve and file a notice of intent to defend in Form 18B prescribed by the Rules of Civil Procedure. This will entitle you to ten more days within which to serve and file your statement of defence.
+
+IF YOU FAIL TO DEFEND THIS PROCEEDING, JUDGMENT MAY BE GIVEN AGAINST YOU IN YOUR ABSENCE AND WITHOUT FURTHER NOTICE TO YOU. IF YOU WISH TO DEFEND THIS PROCEEDING BUT ARE UNABLE TO PAY LEGAL FEES, LEGAL AID MAY BE AVAILABLE TO YOU BY CONTACTING A LOCAL LEGAL AID OFFICE.
+
+Date: __________________        Issued by: ______________________________
+                                                  Local Registrar
+                                Address of court office: ______________________
+
+TO:     The driver of the red sedan
+        [address]
+
+____________________________________________________________
+CLAIM
+
+1.  THE PLAINTIFF CLAIMS:
+
+   (a) General damages for personal injury;
+   (b) Special damages for past and future out-of-pocket expenses in the amount of [AMOUNT TO BE CONFIRMED];
+   (c) Pre-judgment and post-judgment interest pursuant to the Courts of Justice Act;
+   (d) Costs of this action on a substantial indemnity basis;
+   (e) Such further and other relief as this Honourable Court may deem just;
+
+2.  The Plaintiff is Bartholomew Oyelaran.
+
+3.  The Defendant is the driver of a red sedan [NAME OF DEFENDANT TO BE CONFIRMED].
+
+4.  On [DATE TO BE CONFIRMED], at an intersection in Mississauga, Ontario, the Plaintiff was driving through the intersection when he was struck by the Defendant's red sedan.
+
+5.  The Defendant breached the standard of care by failing to stop at a stop sign and colliding with the side of the Plaintiff's vehicle.
+
+6.  As a direct result of the Defendant's negligence, the Plaintiff suffered personal injuries.
+
+7.  The Plaintiff suffered a shoulder injury and continues to experience a limited range of motion in his arm.
+
+8.  The plaintiff pleads and relies upon the Negligence Act, R.S.O. 1990, c. N.1; the Courts of Justice Act, R.S.O. 1990, c. C.43.
+
+The plaintiff proposes that this action be tried at [CITY], Ontario.
+
+Date: __________________
+                                ______________________________________
+                                [Lawyer name], LSO #__________
+                                [Firm name and address]
+                                Tel: __________  Fax: __________
+                                Lawyer for the Plaintiff
