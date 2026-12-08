@@ -12,3 +12,5 @@ databaseChangeLog:
       file: db/changelog/0005-submission-triage.sql
   - include:
       file: db/changelog/0006-draft-request.sql
+  - include:
+      file: db/changelog/0007-draft-document.sql

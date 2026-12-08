@@ -49,9 +49,9 @@ private class DraftJobInput(
  * 1. marks the draft `running` and loads the intake and the matter template;
  * 2. calls the model for the validated analysis ([DraftAnalysisGenerator]);
  * 3. assembles the Form 14A shell from it ([draftForm14AInput]);
- * 4. in one transaction, saves the analysis, body, model, provider, prompt and template versions, sets the draft
- *    `completed`, and moves the submission to `drafted` through the state machine (whose `draft_completed` event is
- *    the audit record).
+ * 4. in one transaction, saves the analysis, the Form 14A document and its text body, model, provider, prompt and
+ *    template versions, sets the draft `completed`, and moves the submission to `drafted` through the state machine
+ *    (whose `draft_completed` event is the audit record).
  *
  * Model failures throw [JobFailedException] with the LLM error code (`TIMEOUT`, `INVALID_OUTPUT`, ...) and are
  * retried by the queue; after the last attempt [onFailed] marks the draft `failed`. Failures a retry can't fix (the
@@ -89,16 +89,18 @@ class DraftGeneration(
             } catch (e: LlmException) {
                 throw JobFailedException(e.error.code.uppercase())
             }
-        val form14a =
-            draftForm14AInput(
-                template = template,
-                clientName = input.clientName,
-                defendants = defendantsFrom(input.answers),
-                analysis = result.analysis,
-                placeOfTrial = input.placeOfTrial,
-                simplified = input.simplified,
+        val document =
+            buildForm14A(
+                draftForm14AInput(
+                    template = template,
+                    clientName = input.clientName,
+                    defendants = defendantsFrom(input.answers),
+                    analysis = result.analysis,
+                    placeOfTrial = input.placeOfTrial,
+                    simplified = input.simplified,
+                ),
             )
-        val completed = complete(input, result, renderForm14AText(buildForm14A(form14a)))
+        val completed = complete(input, result, document)
         log
             .atInfo()
             .addKeyValue("draftId", input.draftId)
@@ -164,7 +166,7 @@ class DraftGeneration(
     private fun complete(
         input: DraftJobInput,
         result: DraftAnalysisResult,
-        body: String,
+        document: Form14A,
     ): Boolean =
         dsl.transactionResult { cfg ->
             val tx = DSL.using(cfg)
@@ -194,7 +196,8 @@ class DraftGeneration(
                 .update(DRAFT)
                 .set(DRAFT.STATUS, DraftStatus.COMPLETED)
                 .set(DRAFT.ANALYSIS, JSONB.valueOf(jsonMapper.writeValueAsString(result.analysis)))
-                .set(DRAFT.BODY, body)
+                .set(DRAFT.DOCUMENT, JSONB.valueOf(jsonMapper.writeValueAsString(document)))
+                .set(DRAFT.BODY, renderForm14AText(document))
                 .set(DRAFT.MODEL, result.model)
                 .set(DRAFT.PROVIDER, result.provider)
                 .set(DRAFT.PROMPT_VERSION, result.promptVersion)

@@ -10,7 +10,7 @@ Backend (API + background worker) for the **[P0] Client Intake Portal**: prospec
 
 ## Stack
 
-Kotlin · JDK 25 · Micronaut · Gradle (Kotlin DSL) · REST/JSON · Postgres · Liquibase (SQL changesets) · jOOQ · JUnit 5 / Kotest · Testcontainers · Docker (plain JVM) · DigitalOcean App Platform (Canadian region).
+Kotlin · JDK 25 · Micronaut · Gradle (Kotlin DSL) · REST/JSON · Postgres · Liquibase (SQL changesets) · jOOQ · Apache POI (DOCX) · JUnit 5 / Kotest · Testcontainers · Docker (plain JVM) · DigitalOcean App Platform (Canadian region).
 
 No gRPC to the browser. No GraalVM native image for P0.
 
@@ -201,10 +201,10 @@ Built in PRI-13 (`auth/`).
 - `templateFor(matterType)` (jOOQ `MatterType` or its literal) returns `NEGLIGENCE_TEMPLATE` for `pi_motor_vehicle` and `OCCUPIERS_LIABILITY_TEMPLATE` for `pi_slip_and_fall`; anything else throws `UnsupportedMatterTypeException`. A template holds causes of action, elements, standard relief, fact scaffold, statutes, `version`, and `counselApproved`.
 - To draft, get the template from the `MatterTemplateSelector` bean (`forDrafting(matterType)`): it throws `TemplateNotApprovedException` for a template counsel hasn't approved while `drafting.require-approved-templates` (`DRAFTING_REQUIRE_APPROVED_TEMPLATES`, default `true`) is on. It must stay on in production. No template is approved yet (counsel review pending), so `.env.example` sets it to `false` for local runs, and tests that draft must set the property to `false` themselves (`MatterTemplatesTest` checks the default with the `test` environment, so don't add it to `application-test.properties`). Store the template's `version` on the draft (`template_version`).
 - Changing a template's content means bumping its `version` and resetting `counselApproved` to `false` until counsel reviews it again.
-- `buildForm14A(Form14AInput)` returns the `Form14A` document model (title block, notice to defendant, claim paragraphs, signature block). `renderForm14AText` renders it as plain text (`draft.body`); the DOCX export (PRI-31) must render from the same model, and adds the DRAFT label itself.
+- `buildForm14A(Form14AInput)` returns the `Form14A` document model (title block, notice to defendant, claim paragraphs, signature block). `renderForm14AText` renders it as plain text (`draft.body`) and `renderForm14ADocx` as Word (PRI-31, see "Certified draft download"). Fixed lines of the shell (`COURT_FILE_LINE`, `SIGNATURE_LINES`, …) are shared constants so every renderer prints the same words; a new format (e.g. PDF) is another renderer of the same model.
 - Statutes come from `Form14AInput.template`; there is no statutes input, so model output can't add one. Relief and material facts are used as given: gaps arrive already written as bracketed placeholders (`[DATE TO BE CONFIRMED]`). The signature block has no name or LSO fields: the shell is never signed.
 - `Form14AInput.simplified` (Rule 76) is decided by the caller; its default is an open decision.
-- Output is deterministic (`\n` line endings, no clock or locale). Golden files in `src/test/resources/drafting/form14a/` pin it; after an intended change, run the tests with `UPDATE_GOLDEN=true` and review the diff. Golden inputs are synthetic.
+- Output is deterministic (`\n` line endings, no clock or locale). Golden files in `src/test/resources/drafting/form14a/` pin it (and `form14a-docx/` the DOCX text and layout); after an intended change, run the tests with `UPDATE_GOLDEN=true` and review the diff. Golden inputs are synthetic.
 - `Form14A.toString()` and `Form14AInput.toString()` leave out client data. Keep it that way.
 
 ## LLM client and draft analysis
@@ -226,11 +226,11 @@ Built in PRI-13 (`auth/`).
 `drafting/DraftController.kt`, `DraftQueries.kt`, `DraftGeneration.kt`, `DraftAssembly.kt` (PRI-29). Any signed-in firm user (the guard's `DRAFT` row is not lawyer-only).
 
 - `POST /submissions/:id/draft` `{ placeOfTrial?, simplified }` → 202 `{ draftId, version }`, through the guard (`authorized` or `drafted`, `authorizationExists`). `simplified` (Rule 76) is required: no default until the open decision is settled. In the guard's transaction it inserts the next version as `queued` (with `place_of_trial` and `simplified`, which the job reads, since jobs carry no payload), enqueues `draft_generation`, and records `draft_requested` (entity `draft`, metadata `submissionId`, `draftVersion`). If a draft is already `queued` or `running`, it returns that one and writes nothing.
-- The job: marks the draft `running`, loads the intake and the template (`MatterTemplateSelector.forDrafting`), calls `DraftAnalysisGenerator`, builds the Form 14A with `draftForm14AInput`, then in one transaction (submission locked, then draft) saves analysis, body, model, provider, prompt and template versions, sets `completed`, and applies `DRAFT_COMPLETED` (system actor, metadata `draftId`, `draftVersion`; that event is the only one).
+- The job: marks the draft `running`, loads the intake and the template (`MatterTemplateSelector.forDrafting`), calls `DraftAnalysisGenerator`, builds the Form 14A with `draftForm14AInput`, then in one transaction (submission locked, then draft) saves analysis, the Form 14A `document` (JSON) and its text `body`, model, provider, prompt and template versions, sets `completed`, and applies `DRAFT_COMPLETED` (system actor, metadata `draftId`, `draftVersion`; that event is the only one).
 - `draftForm14AInput`: the client is the plaintiff, `answers.opposingParties` are the defendants, relief falls back to the template's standard relief when the model gives none. Every gap ends up as a placeholder in the body: a gap with no placeholder naming all its words is appended as `[FACT TO OBTAIN: <gap>]` after the material facts (`unplacedGapPlaceholders`).
 - Failures: LLM errors become `JobFailedException(<LLM code upper-cased>)` (`TIMEOUT`, `INVALID_OUTPUT`, `RATE_LIMITED`, `PROVIDER_ERROR`) and retry with the queue's backoff; `onFailed` sets the draft `failed` with the job's error code. `TEMPLATE_NOT_APPROVED`, `UNSUPPORTED_MATTER_TYPE`, and `SUBMISSION_STATE_CHANGED` (the submission left `authorized`/`drafted` while the model ran, e.g. reopened for conflicts) fail the draft at once. On failure only the draft changes; a new request then makes the next version.
 - Idempotent: a `completed` or `failed` draft's job does nothing.
-- `GET /drafts/:id`: `DraftDetail` with `analysis`, `factsToObtain` (the gaps), and `body` headed by `DRAFT_LABEL` until certified (the stored `draft.body` has no label; PRI-31's DOCX adds its own). 403 for another firm's draft.
+- `GET /drafts/:id`: `DraftDetail` with `analysis`, `factsToObtain` (the gaps), and `body` headed by `DRAFT_LABEL` until certified (the stored `draft.body` has no label; the DOCX has none because only certified drafts download). 403 for another firm's draft.
 - `GET /submissions/:id/drafts`: `DraftSummary` items newest version first, keyset on the version (`limit`, `cursor`). Metadata only.
 - `DraftAnalysis` and its nested types are `@JsonInclude(ALWAYS)`: the stored analysis must keep empty notes and lists to read back.
 - Tests: `DraftGenerationIntegrationTest` (HTTP, the handler run directly, and a `JobWorker` for retries) with `FakeLlmServer`; `DraftAssemblyTest` for the pure assembly. Tests that draft set `drafting.require-approved-templates=false`.
@@ -242,7 +242,19 @@ Built in PRI-13 (`auth/`).
 - `POST /drafts/:id/certify` `{ factsVerified, lawConfirmed, lawyerName, lsoNumber }` → 200 `{ draftId, version, submissionId, status, certification }` (`CertificationSummary`: id, lawyerId, profile `lawyerName`, `lsoNumber`, `certifiedAt`). Through the guard (`CERTIFY`): lawyers only, `drafted` only, the latest completed draft only (any newer version, whatever its status, is 409 `INVALID_STATE`, as is a draft that isn't `completed`), no `decline`.
 - Body preconditions (422 `PRECONDITION_FAILED`, all together): both attestations `true` (missing, `null`, or `false` fail), `lawyerName` present (not stored: the profile's name is shown), `lsoNumberMatches`. The attestations are bound as `Boolean?` so a missing one is 422, not 400. Their meaning (prototype wording) is in `CertifyRequest`'s KDoc.
 - It inserts `certification` with the profile's LSO number and applies `CERTIFY` through the state machine; its `draft_certified` event (entity `submission`, metadata `certificationId`, `draftId`, `draftVersion`) is the only event. After it the submission is `certified`, so `POST /draft` and a second certify are 409 by the matrix, and `GET /drafts/:id` drops the DRAFT label.
-- Tests: `CertifyIntegrationTest`. `Fixtures.draft(submission, version, status)` makes a `completed` draft with synthetic output that reads back.
+- Tests: `CertifyIntegrationTest`. `Fixtures.draft(submission, version, status)` makes a `completed` draft with synthetic output that reads back (analysis, `Fixtures.draftDocument()`, and its rendered body).
+
+## Certified draft download
+
+`drafting/DownloadController.kt` and `drafting/Form14ADocx.kt` (PRI-31): the certified Statement of Claim as a Word file (F9, LLD §6.3). Any signed-in firm user.
+
+- `GET /drafts/:id/download` → 200 with the DOCX streamed in the body (`Content-Disposition: attachment`, `Cache-Control: no-store`). Nothing is stored or linked, so there is no URL to expire. Through the guard (`DOWNLOAD`): `certified` only, and `draftCertified` (another version of the submission is 422 `PRECONDITION_FAILED` on `draft`).
+- The filename is `docxFilename(submissionId, version)`: `statement-of-claim-<submission id>-v<version>.docx`. Never a client name.
+- Every download writes one `draft_downloaded` event (entity `draft`, metadata `submissionId`, `draftVersion`) in the guard's transaction. Downloading changes no status.
+- It renders `draft.document`, the `Form14A` stored as JSON when the draft completed (`0007-draft-document.sql`), never the current template: the file is what the lawyer certified even after a template changes. Drafts completed before that changeset have no document and can't be downloaded (development data only; the check constraint is `NOT VALID` for them).
+- `renderForm14ADocx` (Apache POI XWPF): Times New Roman 12 pt, US Letter, one-inch margins. Each non-blank line of `renderForm14AText` is one DOCX paragraph with the same words; layout comes from alignment and indents, with a tab after paragraph numbers and relief letters. Numbers and letters are literal text, not Word list numbering, so they match the body. The lawyer block stays blank. No DRAFT label. Each text, tab, and break is its own run (mixing them in one run can reorder them in the XML).
+- POI logs through log4j-api, routed to logback by `log4j-to-slf4j`.
+- Tests: `Form14ADocxTest` reads the DOCX XML with `DocxXml` (no POI) and compares it with the Form 14A golden files line for line; `DownloadIntegrationTest` covers the endpoint. CI can't open the file in Word or LibreOffice: after a layout change, convert the golden cases with headless LibreOffice (e.g. in an `alpine` container with `libreoffice-writer`) and look at the result.
 
 ## Drafting evals
 

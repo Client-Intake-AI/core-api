@@ -19,6 +19,11 @@ import com.clientintake.coreapi.db.jooq.tables.references.FIRM
 import com.clientintake.coreapi.db.jooq.tables.references.LAWYER_AUTHORIZATION
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
 import com.clientintake.coreapi.drafting.DraftAnalysisFixtures
+import com.clientintake.coreapi.drafting.Form14AInput
+import com.clientintake.coreapi.drafting.NEGLIGENCE_TEMPLATE
+import com.clientintake.coreapi.drafting.buildForm14A
+import com.clientintake.coreapi.drafting.renderForm14AText
+import io.micronaut.json.JsonMapper
 import org.jooq.DSLContext
 import org.jooq.JSONB
 import java.time.OffsetDateTime
@@ -28,6 +33,8 @@ import java.util.UUID
 class Fixtures(
     private val dsl: DSLContext,
 ) {
+    private val json = JsonMapper.createDefault()
+
     fun firm(): UUID =
         dsl
             .insertInto(FIRM)
@@ -146,13 +153,17 @@ class Fixtures(
             .fetchSingle()
             .value1()!!
 
-    /** A draft version in [status]; a `completed` one gets synthetic output (the schema requires it) that reads back. */
+    /**
+     * A draft version in [status]; a `completed` one gets synthetic output (the schema requires it) that reads back:
+     * the analysis, a Form 14A document ([draftDocument]), and its text body.
+     */
     fun draft(
         submissionId: UUID,
         version: Int = 1,
         status: DraftStatus = DraftStatus.QUEUED,
     ): UUID {
         val completed = status == DraftStatus.COMPLETED
+        val document = draftDocument()
         return dsl
             .insertInto(DRAFT)
             .set(DRAFT.SUBMISSION_ID, submissionId)
@@ -160,7 +171,8 @@ class Fixtures(
             .set(DRAFT.SIMPLIFIED, false)
             .set(DRAFT.STATUS, status)
             .set(DRAFT.ANALYSIS, if (completed) JSONB.valueOf(DraftAnalysisFixtures.toJson(DraftAnalysisFixtures.analysis())) else null)
-            .set(DRAFT.BODY, if (completed) "STATEMENT OF CLAIM (synthetic)" else null)
+            .set(DRAFT.DOCUMENT, if (completed) JSONB.valueOf(json.writeValueAsString(document)) else null)
+            .set(DRAFT.BODY, if (completed) renderForm14AText(document) else null)
             .set(DRAFT.MODEL, if (completed) "test/model" else null)
             .set(DRAFT.PROMPT_VERSION, if (completed) "test" else null)
             .set(DRAFT.TEMPLATE_VERSION, if (completed) "test" else null)
@@ -169,6 +181,24 @@ class Fixtures(
             .fetchSingle()
             .value1()!!
     }
+
+    /** The synthetic Form 14A document of every completed [draft]. */
+    fun draftDocument() =
+        buildForm14A(
+            Form14AInput(
+                template = NEGLIGENCE_TEMPLATE,
+                plaintiffs = listOf("Alex Example"),
+                defendants = listOf("Sam Sample"),
+                relief = NEGLIGENCE_TEMPLATE.standardRelief,
+                materialFacts =
+                    listOf(
+                        "The plaintiff, Alex Example, resides in Toronto, Ontario.",
+                        "On or about [DATE TO BE CONFIRMED], the defendant's vehicle struck the plaintiff's vehicle.",
+                    ),
+                placeOfTrial = "Toronto",
+                simplified = false,
+            ),
+        )
 
     fun authorization(
         submissionId: UUID,

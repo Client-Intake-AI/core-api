@@ -1,12 +1,20 @@
 package com.clientintake.coreapi.drafting
 
+import com.fasterxml.jackson.annotation.JsonInclude
+import io.micronaut.serde.annotation.Serdeable
+
 /**
  * An Ontario Statement of Claim (Form 14A, Rules of Civil Procedure) as a structured document. Built only by
  * [buildForm14A], deterministic code rather than model output (LLD §4), so the shell always has the prescribed
- * parts. Plain text ([renderForm14AText]) and DOCX (PRI-31) both render from it.
+ * parts. Plain text ([renderForm14AText]) and DOCX ([renderForm14ADocx]) both render from it.
+ *
+ * Stored with each completed draft (`draft.document`) so the download renders exactly what was certified. Every
+ * part is serialized with all its fields (`ALWAYS`) so it reads back.
  *
  * Holds client data (names, facts): never log it, and keep it out of `toString`-based messages.
  */
+@Serdeable
+@JsonInclude(JsonInclude.Include.ALWAYS)
 data class Form14A(
     val titleBlock: TitleBlock,
     val noticeToDefendant: NoticeToDefendant,
@@ -16,6 +24,8 @@ data class Form14A(
     override fun toString() = "Form14A(claimParagraphs=${claim.paragraphs.size})"
 }
 
+@Serdeable
+@JsonInclude(JsonInclude.Include.ALWAYS)
 data class TitleBlock(
     val court: List<String>,
     val plaintiffs: List<String>,
@@ -27,6 +37,8 @@ data class TitleBlock(
     val documentTitle: String,
 )
 
+@Serdeable
+@JsonInclude(JsonInclude.Include.ALWAYS)
 data class NoticeToDefendant(
     val heading: String,
     /** The prescribed notice text, one entry per paragraph. */
@@ -37,6 +49,8 @@ data class NoticeToDefendant(
     val recipients: List<String>,
 )
 
+@Serdeable
+@JsonInclude(JsonInclude.Include.ALWAYS)
 data class Claim(
     val heading: String,
     /** Numbered from 1: the relief claimed, then the material facts from 2, then the statutes. */
@@ -45,6 +59,8 @@ data class Claim(
     val placeOfTrial: String,
 )
 
+@Serdeable
+@JsonInclude(JsonInclude.Include.ALWAYS)
 data class ClaimParagraph(
     val number: Int,
     val text: String,
@@ -52,6 +68,8 @@ data class ClaimParagraph(
     val items: List<LetteredItem> = emptyList(),
 )
 
+@Serdeable
+@JsonInclude(JsonInclude.Include.ALWAYS)
 data class LetteredItem(
     val letter: Char,
     val text: String,
@@ -61,6 +79,8 @@ data class LetteredItem(
  * The lawyer's block. Deliberately has no name, LSO number, or firm fields: the shell is never signed (the AI never
  * signs), so each renderer prints blanks for the lawyer to complete.
  */
+@Serdeable
+@JsonInclude(JsonInclude.Include.ALWAYS)
 data class SignatureBlock(
     /** "Lawyer for the Plaintiff" or "Lawyer for the Plaintiffs". */
     val lawyerFor: String,
@@ -170,7 +190,27 @@ fun buildForm14A(input: Form14AInput): Form14A {
 
 private fun List<String>.nonBlank() = map { it.trim() }.filter { it.isNotEmpty() }
 
-private const val RULE = "____________________________________________________________"
+// Fixed lines of the shell, shared by the text and DOCX renderers so both print the same words.
+internal const val RULE = "____________________________________________________________"
+internal const val COURT_FILE_LINE = "Court File No. __________"
+internal const val BETWEEN_LINE = "B E T W E E N:"
+internal const val AND_LINE = "- and -"
+internal const val DATE_LINE = "Date: __________________"
+internal const val ISSUED_BY_LINE = "Issued by: ______________________________"
+internal const val LOCAL_REGISTRAR_LINE = "Local Registrar"
+internal const val COURT_OFFICE_LINE = "Address of court office: ______________________"
+internal const val TO_LABEL = "TO:"
+internal const val AND_TO_LABEL = "AND TO:"
+
+/** The blank lawyer block under the claim, before [SignatureBlock.lawyerFor]. Never filled in by code. */
+internal val SIGNATURE_LINES =
+    listOf(
+        "______________________________________",
+        "[Lawyer name], LSO #__________",
+        "[Firm name and address]",
+        "Tel: __________  Fax: __________",
+    )
+
 private val LABEL_INDENT = " ".repeat(40)
 private val BLOCK_INDENT = " ".repeat(32)
 
@@ -188,14 +228,14 @@ fun renderForm14AText(doc: Form14A): String {
 
     title.court.forEach { line(it) }
     line()
-    line("Court File No. __________")
+    line(COURT_FILE_LINE)
     line()
-    line("B E T W E E N:")
+    line(BETWEEN_LINE)
     line()
     title.plaintiffs.forEach { line(it) }
     line(LABEL_INDENT + title.plaintiffLabel)
     line()
-    line("- and -")
+    line(AND_LINE)
     line()
     title.defendants.forEach { line(it) }
     line(LABEL_INDENT + title.defendantLabel)
@@ -214,12 +254,12 @@ fun renderForm14AText(doc: Form14A): String {
         line(it)
     }
     line()
-    line("Date: __________________        Issued by: ______________________________")
-    line("${BLOCK_INDENT}                  Local Registrar")
-    line("${BLOCK_INDENT}Address of court office: ______________________")
+    line("$DATE_LINE        $ISSUED_BY_LINE")
+    line("${BLOCK_INDENT}                  $LOCAL_REGISTRAR_LINE")
+    line(BLOCK_INDENT + COURT_OFFICE_LINE)
     line()
     notice.recipients.forEachIndexed { i, recipient ->
-        line((if (i == 0) "TO:     " else "AND TO: ") + recipient)
+        line((if (i == 0) TO_LABEL else AND_TO_LABEL).padEnd(8) + recipient)
         line("        $ADDRESS_PLACEHOLDER")
     }
     line()
@@ -236,11 +276,8 @@ fun renderForm14AText(doc: Form14A): String {
     line()
     line(claim.placeOfTrial)
     line()
-    line("Date: __________________")
-    line("${BLOCK_INDENT}______________________________________")
-    line("${BLOCK_INDENT}[Lawyer name], LSO #__________")
-    line("${BLOCK_INDENT}[Firm name and address]")
-    line("${BLOCK_INDENT}Tel: __________  Fax: __________")
+    line(DATE_LINE)
+    SIGNATURE_LINES.forEach { line(BLOCK_INDENT + it) }
     line(BLOCK_INDENT + doc.signatureBlock.lawyerFor)
     return out.toString()
 }

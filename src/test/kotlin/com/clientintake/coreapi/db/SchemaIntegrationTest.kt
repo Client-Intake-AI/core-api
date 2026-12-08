@@ -73,7 +73,7 @@ class SchemaIntegrationTest {
             "lawyer_authorization" to "id submission_id lawyer_id lso_number created_at",
             "draft" to
                 "id submission_id version status analysis? body? model? prompt_version? template_version? " +
-                "error_code? created_at place_of_trial? simplified provider?",
+                "error_code? created_at place_of_trial? simplified provider? document?",
             "certification" to "id draft_id lawyer_id lso_number facts_verified law_confirmed created_at",
             "audit_log" to "id firm_id actor_id? action entity entity_id metadata created_at",
             "job" to
@@ -356,14 +356,13 @@ class SchemaIntegrationTest {
     }
 
     @Test
-    fun `a completed draft must record its output, model, prompt version, and template version`() {
+    fun `a completed draft must record its output, document, model, prompt version, and template version`() {
         val graph = Graph()
+        val output = "analysis = '{}', body = 'x', model = 'm', prompt_version = 'p1', template_version = 't1'"
         assertSqlState("23514") { execute("UPDATE draft SET status = 'completed', body = 'x' WHERE id = '${graph.draft}'") }
+        assertSqlState("23514") { execute("UPDATE draft SET status = 'completed', $output WHERE id = '${graph.draft}'") }
         assertDoesNotThrow {
-            execute(
-                "UPDATE draft SET status = 'completed', analysis = '{}', body = 'x', model = 'm', " +
-                    "prompt_version = 'p1', template_version = 't1' WHERE id = '${graph.draft}'",
-            )
+            execute("UPDATE draft SET status = 'completed', $output, document = '{}' WHERE id = '${graph.draft}'")
         }
     }
 

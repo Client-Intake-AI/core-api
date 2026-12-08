@@ -34,6 +34,7 @@ dependencies {
     implementation("org.jooq:jooq")
     implementation("com.google.firebase:firebase-admin:9.9.0")
     implementation("com.networknt:json-schema-validator")
+    implementation("org.apache.poi:poi-ooxml:5.5.1")
     implementation("org.liquibase:liquibase-core")
     implementation("io.micronaut.validation:micronaut-validation")
     implementation("jakarta.validation:jakarta.validation-api")
@@ -42,6 +43,7 @@ dependencies {
     ksp("io.micronaut.security:micronaut-security-annotations")
     compileOnly("io.micronaut.openapi:micronaut-openapi-annotations")
     runtimeOnly("ch.qos.logback:logback-classic")
+    runtimeOnly("org.apache.logging.log4j:log4j-to-slf4j") // POI logs through log4j-api: send it to logback
     runtimeOnly("org.postgresql:postgresql")
     runtimeOnly("tools.jackson.module:jackson-module-kotlin")
     testImplementation("ch.qos.logback:logback-classic")
