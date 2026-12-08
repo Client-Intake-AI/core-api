@@ -71,6 +71,7 @@ val AUDIT_METADATA_KEYS: Set<String> =
         "rowsUpdated",
         "rowsFailed",
         "changedFields",
+        "scanFinding",
     )
 
 /**

@@ -32,3 +32,9 @@ services:
       MC_HOST_local: http://core_api:core_api_secret@minio:9000
     command: ["mb", "--ignore-existing", "local/core-api-attachments"]
     restart: on-failure
+  # Malware scanner for attachments (see CLAMD_* in .env.example). The -debian image is multi-arch and ships with
+  # signatures; loading them takes about a minute and roughly 1.5 GB of memory.
+  clamav:
+    image: clamav/clamav-debian:1.4
+    ports:
+      - "3310:3310"
