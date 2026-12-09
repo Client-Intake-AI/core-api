@@ -70,12 +70,16 @@ data class AttachmentSummary(
     val createdAt: OffsetDateTime,
 )
 
+/** The entry's current values, also once it is deleted from the list. Null fields are omitted. */
 @Serdeable
 data class ConflictRecordSummary(
     val id: UUID,
     val name: String,
     val relationship: String,
     val fileNumber: String?,
+    /** `open` or `closed`. */
+    val matterStatus: String?,
+    val responsibleLawyer: String?,
 )
 
 @Serdeable

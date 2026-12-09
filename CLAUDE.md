@@ -341,7 +341,7 @@ Conflict status: `pending`, `clear`, `review_needed`, `resolved`, `failed`.
 `submission/SubmissionController.kt` and `SubmissionQueries.kt` (PRI-20). Any signed-in firm user.
 
 - `GET /submissions`: the firm's submissions, newest first (`created_at DESC, id DESC`), keyset-paginated (`limit` 1–100, default 25). Filters `status`, `conflictStatus`, `assignedTo`, `matterType`, combinable. Items are summaries only (`SubmissionSummary`): never answers or other intake content.
-- `GET /submissions/:id`: `SubmissionDetail` with client info, answers, attachments (metadata and `scanStatus`, never `storage_key` or URLs), all conflict matches (superseded ones carry `supersededAt`) with the matched record, the latest authorization, and draft metadata (no draft text; `certifiedAt` once certified).
+- `GET /submissions/:id`: `SubmissionDetail` with client info, answers, attachments (metadata and `scanStatus`, never `storage_key` or URLs), all conflict matches (superseded ones carry `supersededAt`) with the matched record (`ConflictRecordSummary`: name, relationship, file number, matter status, responsible lawyer; the entry's current values, also once soft-deleted, PRI-53), the latest authorization, and draft metadata (no draft text; `certifiedAt` once certified).
 - The list query (`listQuery`) must keep using `submission_firm_created_idx` / `submission_queue_idx`; `SubmissionQueuePlanIntegrationTest` checks it with EXPLAIN. Re-run it if you change the query or those indexes.
 - Both carry `recheckNeeded` (PRI-25, see "Conflict check"). The list reads the firm's `conflict_list_updated_at` once per page instead of joining `firm`, so the query plan is unchanged.
 
