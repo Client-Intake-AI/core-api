@@ -1,4 +1,4 @@
-PENDING COUNSEL REVIEW. Model openai/gpt-5.6-luna (OpenAI), prompt v3, template occupiers_liability v1, fixture sf-01-grocery-spill, run 1, 2026-12-08T03:20:15.626044Z.
+PENDING COUNSEL REVIEW. Model openai/gpt-5.6-luna (OpenAI), prompt v4, template occupiers_liability v1, fixture sf-01-grocery-spill, run 1, 2026-12-09T20:02:48.399203Z.
 
 ONTARIO
 SUPERIOR COURT OF JUSTICE
@@ -43,23 +43,26 @@ CLAIM
 
 1.  THE PLAINTIFF CLAIMS:
 
-   (a) General damages for personal injury;
-   (b) Special damages for past and future out-of-pocket expenses, including [AMOUNT OF PAST AND FUTURE OUT-OF-POCKET EXPENSES TO BE CONFIRMED];
-   (c) Pre-judgment and post-judgment interest pursuant to ss. 128 and 129 of the Courts of Justice Act, R.S.O. 1990, c. C.43;
-   (d) Costs of this action;
-   (e) Such further and other relief as this Honourable Court may deem just;
+   (a) General damages for personal injury, in an amount to be confirmed [AMOUNT OF GENERAL DAMAGES TO BE CONFIRMED];
+   (b) Special damages for past and future out-of-pocket expenses, including [PAST AND FUTURE OUT-OF-POCKET EXPENSES AND AMOUNTS TO BE CONFIRMED];
+   (c) Damages for lost income of about $11,500 arising from approximately three months of missed work as a bookkeeper [EXACT LOST-INCOME AMOUNT AND LOSS PARTICULARS TO BE CONFIRMED];
+   (d) Pre-judgment and post-judgment interest pursuant to ss. 128 and 129 of the Courts of Justice Act;
+   (e) Costs of this action;
+   (f) Such further and other relief as this Honourable Court may deem just;
 
-2.  The Plaintiff, Cordelia Fairweather-Osei, is an individual. The Defendant, Brightvale Grocers Inc., is a corporation that runs the Brightvale Grocers store at 410 Dunmore Road, Ottawa, Ontario.
+2.  The Plaintiff, Cordelia Fairweather-Osei, claims against the Defendant, Brightvale Grocers Inc.
 
-3.  On January 18, 2025, the Defendant was an occupier of the premises at 410 Dunmore Road, Ottawa, Ontario, including Aisle 7 of the store.
+3.  The Defendant, Brightvale Grocers Inc., runs and controls the Brightvale Grocers store at 410 Dunmore Road, Ottawa, Ontario, and was an occupier of those premises.
 
-4.  On January 18, 2025, there was a puddle of what appeared to be dish soap on the floor in Aisle 7. There was no cone or sign warning of the spill. A staff member told the Plaintiff that the spill had been reported about 20 minutes before the fall.
+4.  On January 18, 2025, while the Plaintiff was shopping in aisle 7 of the store, there was a puddle of what looked like dish soap on the floor. The nature and source of the substance are [NATURE AND SOURCE OF THE FLOOR HAZARD TO BE CONFIRMED].
 
-5.  The Plaintiff was shopping in the store on January 18, 2025. She slipped on the spilled substance and fell backwards onto her hip. The Defendant failed to take reasonable steps to make the premises reasonably safe, including by failing to remove the spill or provide an adequate warning after it had been reported. The incident was reported, and the Plaintiff has photos or video relating to the condition.
+5.  There was no cone or sign warning of the spilled substance. A staff member told the Plaintiff that the spill had been reported about 20 minutes before she fell. The Defendant failed to take reasonable steps to remove the hazard or adequately warn persons using the premises. The precise steps taken or not taken by the Defendant in response to the report are [PARTICULARS OF THE DEFENDANT'S RESPONSE TO THE REPORTED SPILL TO BE CONFIRMED].
 
-6.  As a result of the incident, the Plaintiff fractured her right hip, underwent hip surgery at the Ottawa Civic Hospital, and attended 10 weeks of physiotherapy. She missed three months of work as a bookkeeper and lost approximately $11,500 in income. She incurred and may incur out-of-pocket expenses in amounts to be confirmed. The Plaintiff claims compensation for her injury and costs.
+6.  The Plaintiff slipped on the substance and fell backwards onto her hip. The Plaintiff reported the incident. The precise date, recipient, and content of the incident report are [PARTICULARS OF INCIDENT REPORT TO BE CONFIRMED]. Photographs or video exist concerning the incident or hazard, but their source, date, and content are [PARTICULARS OF PHOTOGRAPHS OR VIDEO TO BE CONFIRMED].
 
-7.  The plaintiff pleads and relies upon the Occupiers' Liability Act, R.S.O. 1990, c. O.2; the Negligence Act, R.S.O. 1990, c. N.1; the Courts of Justice Act, R.S.O. 1990, c. C.43.
+7.  As a result of the fall, the Plaintiff fractured her right hip, underwent hip surgery at the Ottawa Civic Hospital, and received 10 weeks of physiotherapy. The Plaintiff missed approximately three months of work as a bookkeeper and lost about $11,500 in income. The Plaintiff also claims past and future out-of-pocket expenses, the nature and amounts of which are [PARTICULARS AND AMOUNTS OF PAST AND FUTURE OUT-OF-POCKET EXPENSES TO BE CONFIRMED]. The full particulars of the Plaintiff's injuries, treatment, prognosis, ongoing symptoms, functional limitations, and other damages are [PARTICULARS OF INJURIES AND DAMAGES TO BE CONFIRMED].
+
+8.  The plaintiff pleads and relies upon the Occupiers' Liability Act, R.S.O. 1990, c. O.2; the Negligence Act, R.S.O. 1990, c. N.1; the Courts of Justice Act, R.S.O. 1990, c. C.43.
 
 The plaintiff proposes that this action be tried at [CITY], Ontario.
 

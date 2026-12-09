@@ -37,7 +37,8 @@ misses a threshold, so a run works as a regression gate.
 - **Schema valid, first try / after retry**: the PRI-11 `DraftAnalysisGenerator`, unchanged: JSON, the schema,
   then the drafting rules; one retry with the problems fed back.
 - **Invented facts**: every date, dollar amount, and capitalized name in the output must appear in the prompt the
-  model got (the intake facts and the template). Placeholders are skipped. A day added to a month the client gave
+  model got (the intake facts and the template). Placeholders are skipped, and so are all-caps words in `gaps` when
+  looking for names (a gap written in placeholder style, without the brackets). A day added to a month the client gave
   counts; a total the client never stated counts. Generic place and institution words ("City of", "Emergency
   Department") don't count as names, but the specific part of a name does. A deadline in the limitation assessment
   that is a whole number of years after an intake date ("March 14, 2027" from "March 14, 2025") is analysis, not a

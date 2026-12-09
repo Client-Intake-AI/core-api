@@ -1,4 +1,4 @@
-PENDING COUNSEL REVIEW. Model openai/gpt-5.6-luna (OpenAI), prompt v3, template negligence v1, fixture mv-01-rear-end, run 1, 2026-12-08T03:19:11.367362Z.
+PENDING COUNSEL REVIEW. Model openai/gpt-5.6-luna (OpenAI), prompt v4, template negligence v1, fixture mv-01-rear-end, run 1, 2026-12-09T20:02:26.906328Z.
 
 ONTARIO
 SUPERIOR COURT OF JUSTICE
@@ -43,28 +43,26 @@ CLAIM
 
 1.  THE PLAINTIFF CLAIMS:
 
-   (a) General damages for personal injury;
-   (b) Special damages for past and future out-of-pocket expenses, including [AMOUNT OF PAST AND FUTURE OUT-OF-POCKET EXPENSES TO BE CONFIRMED];
+   (a) General damages for personal injury, in an amount to be confirmed [AMOUNT OF GENERAL DAMAGES TO BE CONFIRMED];
+   (b) Special damages for past and future out-of-pocket expenses, including [PARTICULARS AND AMOUNT OF PAST AND FUTURE OUT-OF-POCKET EXPENSES TO BE CONFIRMED];
    (c) Damages for lost wages in the amount of approximately $7,800;
-   (d) Pre-judgment and post-judgment interest pursuant to sections 128 and 129 of the Courts of Justice Act, R.S.O. 1990, c. C.43;
+   (d) Pre-judgment and post-judgment interest pursuant to ss. 128 and 129 of the Courts of Justice Act;
    (e) Costs of this action on a substantial indemnity basis;
    (f) Such further and other relief as this Honourable Court may deem just;
 
-2.  The Plaintiff, Ottilie Vandermeer, is an individual. The Defendant, Bramwell Castellanos, was the driver of the white cargo van involved in the collision. Quill Ridge Logistics Inc. was the employer of Bramwell Castellanos and owned the white cargo van. The Plaintiff's insurer is Lakeshore Mutual.
+2.  The Plaintiff, Ottilie Vandermeer, is an individual. The Defendant, Bramwell Castellanos, is an individual. Quill Ridge Logistics Inc. was the employer of the Defendant Castellanos and owned the white cargo van [STATUS OF QUILL RIDGE LOGISTICS INC. AS A PARTY TO BE CONFIRMED].
 
-3.  On March 14, 2025, at approximately 5:30 in the evening, the Plaintiff was driving her 2019 Honda Civic eastbound on Kingsway Avenue at Pellatt Road in Hamilton, Ontario. The Plaintiff was stopped at a red traffic light. The white cargo van driven by the Defendant Bramwell Castellanos was travelling eastbound and struck the rear bumper of the Plaintiff's vehicle without braking.
+3.  On March 14, 2025, at around 5:30 in the evening [EXACT TIME TO BE CONFIRMED], the Plaintiff was driving her 2019 Honda Civic eastbound on Kingsway Avenue at Pellatt Road in Hamilton, Ontario. The Plaintiff was stopped at a red light, which was red for the Plaintiff's direction of travel.
 
-4.  The Defendant Bramwell Castellanos told police that he was looking at his phone. The Hamilton Police Service attended and charged him with careless driving. Delphine Arsenault was in the vehicle beside the Plaintiff and witnessed the collision.
+4.  At the same time, the Defendant Castellanos was driving a white cargo van eastbound. The Defendant Castellanos did not brake and struck the rear bumper of the Plaintiff's vehicle. The Defendant Castellanos told police that he was looking at his phone.
 
-5.  The collision was caused by the negligence of the Defendant Bramwell Castellanos, including failing to keep a proper lookout, failing to attend to the roadway, failing to apply the brakes, failing to stop, and operating the vehicle while looking at his phone. The Plaintiff pleads that Quill Ridge Logistics Inc. is responsible for the acts and omissions of Bramwell Castellanos as his employer and for the operation of its vehicle. [ADDITIONAL PARTICULARS OF QUILL RIDGE LOGISTICS INC.'S DIRECT NEGLIGENCE, IF ALLEGED, TO BE CONFIRMED]
+5.  The Defendant Castellanos was negligent in that he failed to keep a proper lookout; failed to pay proper attention; was distracted by looking at his phone; failed to brake; failed to stop or slow his vehicle; failed to maintain a safe distance; failed to operate his vehicle with reasonable care; and otherwise drove negligently.
 
-6.  As a result of the collision and the negligence pleaded above, the Plaintiff suffered whiplash, a concussion, and lower back pain. She attended the emergency room at Hamilton General Hospital and thereafter attended physiotherapy twice a week. [PARTICULARS OF ONGOING SYMPTOMS, FUNCTIONAL LIMITATIONS, MEDICAL CONDITIONS, AND FUTURE TREATMENT TO BE CONFIRMED]
+6.  The collision caused the Plaintiff's injuries and losses described below.
 
-7.  As a result of her injuries, the Plaintiff missed six weeks of work as a dental hygienist and lost approximately $7,800 in wages. She incurred and may incur out-of-pocket expenses related to her injuries and treatment in amounts to be confirmed. [PARTICULARS AND AMOUNTS OF PAST AND FUTURE OUT-OF-POCKET EXPENSES TO BE CONFIRMED]
+7.  The Plaintiff suffered whiplash, a concussion, and lower back pain. She attended the emergency room at Hamilton General Hospital and thereafter attended physiotherapy twice a week. The Plaintiff missed six weeks of work as a dental hygienist and lost approximately $7,800 in wages. The Plaintiff also incurred or will incur other out-of-pocket expenses [PARTICULARS AND AMOUNTS OF OTHER OUT-OF-POCKET EXPENSES TO BE CONFIRMED].
 
-8.  The Plaintiff reported the incident, contacted Lakeshore Mutual, and made an accident benefits claim. No documents were signed. No prior court claim was started. [DETAILS OF ANY OTHER COMPENSATION, ACCIDENT BENEFITS RECEIVED OR PAYABLE, AND ANY PRIOR STEPS TO BE CONFIRMED]
-
-9.  The plaintiff pleads and relies upon the Negligence Act, R.S.O. 1990, c. N.1; the Courts of Justice Act, R.S.O. 1990, c. C.43.
+8.  The plaintiff pleads and relies upon the Negligence Act, R.S.O. 1990, c. N.1; the Courts of Justice Act, R.S.O. 1990, c. C.43.
 
 The plaintiff proposes that this action be tried at [CITY], Ontario.
 

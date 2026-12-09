@@ -1,4 +1,4 @@
-PENDING COUNSEL REVIEW. Model openai/gpt-5.6-luna (OpenAI), prompt v3, template negligence v1, fixture mv-04-sparse-unknown-driver, run 1, 2026-12-08T03:19:43.400668Z.
+PENDING COUNSEL REVIEW. Model openai/gpt-5.6-luna (OpenAI), prompt v4, template negligence v1, fixture mv-04-sparse-unknown-driver, run 1, 2026-12-09T20:02:37.531114Z.
 
 ONTARIO
 SUPERIOR COURT OF JUSTICE
@@ -43,21 +43,21 @@ CLAIM
 
 1.  THE PLAINTIFF CLAIMS:
 
-   (a) General damages for personal injury;
-   (b) Special damages for past and future out-of-pocket expenses, including [AMOUNT OF PAST OUT-OF-POCKET EXPENSES TO BE CONFIRMED] and [AMOUNT OF FUTURE OUT-OF-POCKET EXPENSES TO BE CONFIRMED];
+   (a) General damages for personal injury, in an amount to be confirmed [AMOUNT OF GENERAL DAMAGES TO BE CONFIRMED];
+   (b) Special damages for past and future out-of-pocket expenses, including the nature and amount of such expenses to be confirmed [NATURE AND AMOUNT OF PAST AND FUTURE OUT-OF-POCKET EXPENSES TO BE CONFIRMED];
    (c) Pre-judgment and post-judgment interest pursuant to ss. 128 and 129 of the Courts of Justice Act, R.S.O. 1990, c. C.43;
    (d) Costs of this action on a substantial indemnity basis;
    (e) Such further and other relief as this Honourable Court may deem just;
 
-2.  The Plaintiff, Bartholomew Oyelaran, was the driver of a vehicle involved in the incident described below. The Defendant is the driver of the red sedan, whose name and address are presently unknown and require confirmation.
+2.  The Plaintiff, Bartholomew Oyelaran, is an individual. The Defendant is the driver of the red sedan [NAME OF DEFENDANT DRIVER TO BE CONFIRMED]. The Defendant's address for service is [ADDRESS FOR SERVICE OF DEFENDANT TO BE CONFIRMED].
 
-3.  On [DATE TO BE CONFIRMED], at an intersection in Mississauga, Ontario, at [INTERSECTION OR LOCATION TO BE CONFIRMED], the Plaintiff was driving through the intersection in his vehicle when the Defendant, driving a red sedan, ran a stop sign and struck the side of the Plaintiff's vehicle.
+3.  On an exact date not remembered by the Plaintiff [EXACT DATE OF INCIDENT TO BE CONFIRMED], the Plaintiff was driving his vehicle through an intersection in Mississauga, Ontario [EXACT INTERSECTION OR LOCATION TO BE CONFIRMED]. A red sedan driven by the Defendant ran a stop sign and struck the side of the Plaintiff's vehicle. The point of impact [POINT OF IMPACT TO BE CONFIRMED] and the circumstances of the collision beyond those described above [ADDITIONAL CIRCUMSTANCES OF COLLISION TO BE CONFIRMED] are not presently known.
 
-4.  The Defendant owed the Plaintiff a duty to operate the red sedan with reasonable care. The Defendant was negligent in that the Defendant ran a stop sign and struck the Plaintiff's vehicle. Further particulars of the Defendant's negligence may be provided following disclosure and investigation.
+4.  The Defendant owed the Plaintiff a duty to operate the red sedan with reasonable care. The Defendant was negligent in that the Defendant ran a stop sign and struck the side of the Plaintiff's vehicle. Further particulars of the Defendant's negligence, if any [ADDITIONAL PARTICULARS OF NEGLIGENCE TO BE CONFIRMED], are to be confirmed.
 
-5.  As a result of the Defendant's negligence, the Plaintiff's vehicle was struck and the Plaintiff sustained a shoulder injury. The Plaintiff continues to be unable to lift his arm properly. Further particulars of the causal connection between the incident and the Plaintiff's injuries require confirmation.
+5.  The collision and the Defendant's negligence caused the Plaintiff's shoulder injury and his continuing inability to lift his arm properly. The full causal connection, including any additional injuries or conditions [ADDITIONAL INJURIES OR CONDITIONS TO BE CONFIRMED], remains to be confirmed.
 
-6.  The Plaintiff sustained a shoulder injury and continuing impairment in lifting his arm properly. The particulars of the Plaintiff's injuries, prognosis, treatment, pain and suffering, functional limitations, expenses, income loss, and other damages require confirmation. The Plaintiff claims [AMOUNT OF GENERAL DAMAGES TO BE CONFIRMED] for personal injury and [AMOUNT OF PAST AND FUTURE OUT-OF-POCKET EXPENSES TO BE CONFIRMED] for past and future out-of-pocket expenses.
+6.  The Plaintiff suffered a shoulder injury and continues to be unable to lift his arm properly. The Plaintiff's medical diagnosis, treatment, prognosis, pain and suffering, functional limitations, and other personal-injury consequences [PARTICULARS OF INJURIES, TREATMENT, PROGNOSIS, AND FUNCTIONAL LIMITATIONS TO BE CONFIRMED] are to be confirmed. The Plaintiff's past and future out-of-pocket expenses [NATURE AND AMOUNT OF PAST AND FUTURE OUT-OF-POCKET EXPENSES TO BE CONFIRMED], lost income or loss of earning capacity [NATURE AND AMOUNT OF LOST INCOME OR LOSS OF EARNING CAPACITY TO BE CONFIRMED], and any other damages [PARTICULARS AND AMOUNT OF OTHER DAMAGES TO BE CONFIRMED] are to be confirmed.
 
 7.  The plaintiff pleads and relies upon the Negligence Act, R.S.O. 1990, c. N.1; the Courts of Justice Act, R.S.O. 1990, c. C.43.
 

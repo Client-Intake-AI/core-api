@@ -1,4 +1,4 @@
-PENDING COUNSEL REVIEW. Model google/gemma-4-31b-it (NextBit), prompt v3, template negligence v1, fixture mv-01-rear-end, run 1, 2026-12-08T03:19:03.360791Z.
+PENDING COUNSEL REVIEW. Model google/gemma-4-31b-it (CoreWeave), prompt v4, template negligence v1, fixture mv-01-rear-end, run 1, 2026-12-09T19:57:21.334505Z.
 
 ONTARIO
 SUPERIOR COURT OF JUSTICE
@@ -43,27 +43,34 @@ CLAIM
 
 1.  THE PLAINTIFF CLAIMS:
 
-   (a) General damages for personal injury;
-   (b) Special damages for past and future out-of-pocket expenses in the amount of $7,800 for lost wages and [AMOUNT OF OTHER OUT-OF-POCKET EXPENSES TO BE CONFIRMED];
-   (c) Pre-judgment and post-judgment interest pursuant to ss. 128 and 129 of the Courts of Justice Act;
-   (d) Costs of this action on a substantial indemnity basis;
-   (e) Such further and other relief as this Honourable Court may deem just;
+   (a) General damages for personal injury [AMOUNT TO BE CONFIRMED];
+   (b) Special damages for past and future out-of-pocket expenses [AMOUNT TO BE CONFIRMED];
+   (c) Special damages for lost wages in the amount of $7,800;
+   (d) Pre-judgment and post-judgment interest pursuant to ss. 128 and 129 of the Courts of Justice Act;
+   (e) Costs of this action on a substantial indemnity basis;
+   (f) Such further and other relief as this Honourable Court may deem just;
 
-2.  The Plaintiff is Ottilie Vandermeer.
+2.  The plaintiff is Ottilie Vandermeer.
 
-3.  The Defendant is Bramwell Castellanos.
+3.  The defendant is Bramwell Castellanos.
 
-4.  On March 14, 2025, at approximately 5:30 in the evening, the Plaintiff was operating a 2019 Honda Civic eastbound on Kingsway Avenue at Pellatt Road in Hamilton, Ontario.
+4.  Quill Ridge Logistics Inc. is the owner of the vehicle driven by the defendant.
 
-5.  While the Plaintiff was stopped at a red light, the Defendant, operating a white cargo van belonging to Quill Ridge Logistics Inc. and traveling eastbound, struck the rear of the Plaintiff's vehicle.
+5.  On March 14, 2025, at approximately 5:30 in the evening, the plaintiff was operating a 2019 Honda Civic eastbound at the intersection of Kingsway Avenue and Pellatt Road in Hamilton, Ontario.
 
-6.  The Defendant breached the standard of care by failing to brake and by operating his vehicle while distracted by his phone.
+6.  The plaintiff was stopped at a red light when the defendant, operating a white cargo van eastbound, failed to brake and struck the rear bumper of the plaintiff's vehicle.
 
-7.  As a result of the Defendant's negligence, the Plaintiff suffered injuries including whiplash, a concussion, and lower back pain.
+7.  The defendant was negligent in the operation of the white cargo van in that he failed to brake and was looking at his phone at the time of the collision.
 
-8.  The Plaintiff received emergency medical treatment at Hamilton General Hospital and has since attended physiotherapy twice a week.
+8.  As a result of the defendant's negligence, the plaintiff suffered personal injuries.
 
-9.  The plaintiff pleads and relies upon the Negligence Act, R.S.O. 1990, c. N.1; the Courts of Justice Act, R.S.O. 1990, c. C.43.
+9.  The plaintiff suffered whiplash, a concussion, and lower back pain.
+
+10.  The plaintiff sought medical treatment at the emergency room at Hamilton General Hospital and has since undergone physiotherapy twice a week.
+
+11.  The plaintiff has suffered loss of income in the amount of $7,800 as a result of missing six weeks of work as a dental hygienist.
+
+12.  The plaintiff pleads and relies upon the Negligence Act, R.S.O. 1990, c. N.1; the Courts of Justice Act, R.S.O. 1990, c. C.43.
 
 The plaintiff proposes that this action be tried at [CITY], Ontario.
 
