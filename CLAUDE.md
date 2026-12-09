@@ -305,7 +305,7 @@ Built in PRI-13 (`auth/`).
 - Responses are saved in `evals/responses/` (gitignored) and reused for the same request, so re-scoring is free; a new `PROMPT_VERSION` means new calls. Any prompt change needs an eval run before merge, and its report in `evals/reports/`.
 - The checkers are unit-tested in `./gradlew test`; the live runner never runs per PR (`.github/workflows/evals.yml`: weekly and by hand, key from the `OPENROUTER_API_KEY` secret).
 - `LLM_MODEL` defaults to `google/gemma-4-31b-it` (prompt v3, reasoning off), pending counsel review of `evals/golden/pending-review/`. Production pins `LLM_PROVIDERS=Parasail,Makora,Friendli` (strict ZDR; US-based).
-- Status 2026-12-09 (PRI-54): the gate fails on a re-run of the full suite (`evals/reports/2026-12-09-question-set-v2-full-suite.md`): gap detection 86% (< 90%), because the model lists a gap without a bracketed placeholder or misses it, on v1 fixtures as well as v2. One invented fact flagged there is a checker false positive (an all-caps gap, "ADDITIONAL", read as a name). Fixing it needs a prompt change (new `PROMPT_VERSION`) and a full re-run; until then expect `runEvals` to exit 1.
+- Status 2026-12-09 (PRI-54): the gate fails on a re-run of the full suite (`evals/reports/2026-12-09-question-set-v2-full-suite.md`): gap detection 86% (< 90%), because the model lists a gap without a bracketed placeholder or misses it, on v1 fixtures as well as v2. One invented fact flagged there is a checker false positive (an all-caps gap, "ADDITIONAL", read as a name). Fixing it needs a prompt change (new `PROMPT_VERSION`) and a full re-run; until then (PRI-55) expect `runEvals` to exit 1.
 
 ## Testing
 
