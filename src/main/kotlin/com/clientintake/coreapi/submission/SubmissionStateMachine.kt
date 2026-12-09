@@ -17,6 +17,7 @@ import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
 import com.clientintake.coreapi.error.ApiException
 import com.clientintake.coreapi.error.FieldError
+import com.clientintake.coreapi.users.assignableUser
 import io.micronaut.http.HttpStatus
 import jakarta.inject.Singleton
 import org.jooq.DSLContext
@@ -170,14 +171,8 @@ class SubmissionStateMachine(
         firmId: UUID,
         userId: UUID,
     ) {
-        val active =
-            tx.fetchExists(
-                APP_USER,
-                APP_USER.ID
-                    .eq(userId)
-                    .and(APP_USER.FIRM_ID.eq(firmId))
-                    .and(APP_USER.DISABLED_AT.isNull),
-            )
+        // The same condition as GET /users, so the picker lists exactly the users assign accepts.
+        val active = tx.fetchExists(APP_USER, APP_USER.ID.eq(userId).and(assignableUser(firmId)))
         if (!active) {
             throw ApiException(
                 HttpStatus.UNPROCESSABLE_ENTITY,
