@@ -1,4 +1,4 @@
-PENDING COUNSEL REVIEW. Model google/gemma-4-31b-it (Friendli), prompt v3, template occupiers_liability v1, fixture sf-01-grocery-spill, run 1, 2026-12-08T03:19:55.519723Z.
+PENDING COUNSEL REVIEW. Model google/gemma-4-31b-it (Friendli), prompt v4, template occupiers_liability v1, fixture sf-01-grocery-spill, run 1, 2026-12-09T19:57:52.285964Z.
 
 ONTARIO
 SUPERIOR COURT OF JUSTICE
@@ -43,31 +43,32 @@ CLAIM
 
 1.  THE PLAINTIFF CLAIMS:
 
-   (a) General damages for personal injury;
-   (b) Special damages for past and future out-of-pocket expenses in the amount of $11,500 for lost income and [AMOUNT OF OTHER SPECIAL DAMAGES TO BE CONFIRMED];
-   (c) Pre-judgment and post-judgment interest pursuant to ss. 128 and 129 of the Courts of Justice Act;
-   (d) Costs of this action;
-   (e) Such further and other relief as this Honourable Court may deem just;
+   (a) General damages for personal injury [AMOUNT TO BE CONFIRMED];
+   (b) Special damages for past and future out-of-pocket expenses [AMOUNT TO BE CONFIRMED];
+   (c) Special damages for loss of income in the amount of $11,500;
+   (d) Pre-judgment and post-judgment interest pursuant to ss. 128 and 129 of the Courts of Justice Act;
+   (e) Costs of this action;
+   (f) Such further and other relief as this Honourable Court may deem just;
 
 2.  The plaintiff is Cordelia Fairweather-Osei.
 
 3.  The defendant is Brightvale Grocers Inc.
 
-4.  At all material times, the defendant was the occupier of the premises located at 410 Dunmore Road, Ottawa, Ontario.
+4.  The defendant was the occupier of the premises located at 410 Dunmore Road, Ottawa, specifically the Brightvale Grocers store.
 
-5.  On January 18, 2025, while the plaintiff was in aisle 7 of the premises, there was a hazardous condition consisting of spilled dish soap on the floor.
+5.  On January 18, 2025, there was a puddle of dish soap on the floor in Aisle 7 of the premises.
 
-6.  The plaintiff slipped on the dish soap and fell backwards onto her hip.
+6.  There were no signs or cones present to warn persons of the presence of the dish soap.
 
-7.  The defendant breached its duty of care to keep the plaintiff reasonably safe by failing to remove the spill or place warning signs or cones at the location of the hazard.
+7.  On January 18, 2025, the plaintiff slipped on the dish soap in Aisle 7 and fell backwards onto her hip.
 
-8.  The defendant was aware of the hazard, as a staff member stated the spill had been reported approximately 20 minutes before the plaintiff's fall.
+8.  The defendant breached its duty of care to ensure the premises were reasonably safe, in that the defendant failed to remove the dish soap or warn the plaintiff of its presence, despite the spill having been reported approximately 20 minutes before the plaintiff's fall.
 
 9.  As a result of the fall, the plaintiff suffered a fractured right hip.
 
-10.  The plaintiff underwent hip surgery at the Ottawa Civic Hospital and ten weeks of physiotherapy.
+10.  The plaintiff underwent hip surgery at the Ottawa Civic Hospital and 10 weeks of physiotherapy.
 
-11.  As a result of the injuries, the plaintiff missed three months of work as a bookkeeper, resulting in a loss of income of approximately $11,500.
+11.  The plaintiff suffered damages including a loss of income as a bookkeeper in the amount of $11,500 for three months of missed work.
 
 12.  The plaintiff pleads and relies upon the Occupiers' Liability Act, R.S.O. 1990, c. O.2; the Negligence Act, R.S.O. 1990, c. N.1; the Courts of Justice Act, R.S.O. 1990, c. C.43.
 

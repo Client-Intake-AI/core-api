@@ -1,4 +1,4 @@
-PENDING COUNSEL REVIEW. Model google/gemma-4-31b-it (NextBit), prompt v3, template negligence v1, fixture mv-04-sparse-unknown-driver, run 1, 2026-12-08T03:19:43.737372Z.
+PENDING COUNSEL REVIEW. Model google/gemma-4-31b-it (KT), prompt v4, template negligence v1, fixture mv-04-sparse-unknown-driver, run 1, 2026-12-09T19:57:32.489455Z.
 
 ONTARIO
 SUPERIOR COURT OF JUSTICE
@@ -43,25 +43,27 @@ CLAIM
 
 1.  THE PLAINTIFF CLAIMS:
 
-   (a) General damages for personal injury;
-   (b) Special damages for past and future out-of-pocket expenses in the amount of [AMOUNT TO BE CONFIRMED];
-   (c) Pre-judgment and post-judgment interest pursuant to the Courts of Justice Act;
+   (a) General damages for personal injury [AMOUNT TO BE CONFIRMED];
+   (b) Special damages for past and future out-of-pocket expenses [AMOUNT TO BE CONFIRMED];
+   (c) Pre-judgment and post-judgment interest pursuant to ss. 128 and 129 of the Courts of Justice Act;
    (d) Costs of this action on a substantial indemnity basis;
    (e) Such further and other relief as this Honourable Court may deem just;
 
-2.  The Plaintiff is Bartholomew Oyelaran.
+2.  The plaintiff is Bartholomew Oyelaran.
 
-3.  The Defendant is the driver of a red sedan [NAME OF DEFENDANT TO BE CONFIRMED].
+3.  The defendant is the driver of a red sedan [NAME OF DEFENDANT DRIVER TO BE CONFIRMED].
 
-4.  On [DATE TO BE CONFIRMED], at an intersection in Mississauga, Ontario, the Plaintiff was driving through the intersection when he was struck by the Defendant's red sedan.
+4.  On [DATE TO BE CONFIRMED], the plaintiff was driving through an intersection in Mississauga, Ontario [ADDRESS OR INTERSECTION TO BE CONFIRMED].
 
-5.  The Defendant breached the standard of care by failing to stop at a stop sign and colliding with the side of the Plaintiff's vehicle.
+5.  The defendant ran a stop sign and struck the side of the plaintiff's vehicle.
 
-6.  As a direct result of the Defendant's negligence, the Plaintiff suffered personal injuries.
+6.  The defendant breached the standard of care by failing to stop at a stop sign.
 
-7.  The Plaintiff suffered a shoulder injury and continues to experience a limited range of motion in his arm.
+7.  As a result of the defendant's negligence, the plaintiff sustained a shoulder injury [FURTHER PARTICULARS OF INJURIES TO BE CONFIRMED].
 
-8.  The plaintiff pleads and relies upon the Negligence Act, R.S.O. 1990, c. N.1; the Courts of Justice Act, R.S.O. 1990, c. C.43.
+8.  The plaintiff continues to experience difficulty lifting his arm properly.
+
+9.  The plaintiff pleads and relies upon the Negligence Act, R.S.O. 1990, c. N.1; the Courts of Justice Act, R.S.O. 1990, c. C.43.
 
 The plaintiff proposes that this action be tried at [CITY], Ontario.
 

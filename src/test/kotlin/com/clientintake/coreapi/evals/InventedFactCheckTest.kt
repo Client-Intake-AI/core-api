@@ -91,6 +91,33 @@ class InventedFactCheckTest {
     }
 
     @Test
+    fun `a gap written in all-caps placeholder style is not an invented name`() {
+        // The PRI-54 false positive: mv-07-v2-named-driver-and-owner, run 3.
+        val a = analysis(gaps = listOf("AMOUNT OF ADDITIONAL OUT-OF-POCKET EXPENSES TO BE CONFIRMED"))
+        assertEquals(emptyList<InventedFact>(), inventedFacts(a, SOURCE))
+    }
+
+    @Test
+    fun `a name in sentence case in a gap is still invented`() {
+        val a = analysis(gaps = listOf("ADDRESS OF THE CLINIC where Dr. Okafor treated the Plaintiff"))
+        assertEquals(listOf(FactKind.NAME to "Okafor"), inventedFacts(a, SOURCE).map { it.kind to it.text })
+    }
+
+    @Test
+    fun `a year or amount in an all-caps gap is still invented`() {
+        val a = analysis(gaps = listOf("RECEIPTS FOR THE \$250 PAID IN 2024"))
+        assertEquals(
+            listOf(FactKind.DATE to "2024", FactKind.AMOUNT to "\$250"),
+            inventedFacts(a, SOURCE).map { it.kind to it.text },
+        )
+    }
+
+    @Test
+    fun `all-caps text outside the gaps is still read for names`() {
+        assertEquals(listOf(FactKind.NAME to "PEMBERTON"), flagged("The collision occurred near PEMBERTON Street."))
+    }
+
+    @Test
     fun `a misspelled party name is invented`() {
         assertEquals(listOf(FactKind.NAME to "Castellano"), flagged("The Defendant, Bramwell Castellano, was driving."))
     }
