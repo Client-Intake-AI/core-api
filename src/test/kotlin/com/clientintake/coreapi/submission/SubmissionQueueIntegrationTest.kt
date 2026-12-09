@@ -3,6 +3,7 @@ package com.clientintake.coreapi.submission
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.clientintake.coreapi.db.jooq.enums.ConflictMatterStatus
 import com.clientintake.coreapi.db.jooq.enums.ConflictResolution
 import com.clientintake.coreapi.db.jooq.enums.ConflictStatus
 import com.clientintake.coreapi.db.jooq.enums.MatterType
@@ -10,6 +11,7 @@ import com.clientintake.coreapi.db.jooq.enums.ScanStatus
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.tables.references.ATTACHMENT
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
+import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_RECORD
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
 import com.clientintake.coreapi.support.Fixtures
 import com.clientintake.coreapi.support.TestPostgres
@@ -67,6 +69,13 @@ class SubmissionQueueIntegrationTest : TestPropertyProvider {
         val user = fixtures.staff(id, uid)
 
         fun get(path: String) = client.send(HttpRequest.GET<Any>(path).bearerAuth("valid-$uid"))
+
+        fun patch(
+            path: String,
+            body: String,
+        ) = client.send(HttpRequest.PATCH(path, body).bearerAuth("valid-$uid"))
+
+        fun delete(path: String) = client.send(HttpRequest.DELETE<Any>(path).bearerAuth("valid-$uid"))
 
         /** The IDs on one page of `GET /submissions?[query]`, in order, and its next cursor. */
         fun page(query: String = ""): Pair<List<UUID>, String?> {
@@ -326,6 +335,7 @@ class SubmissionQueueIntegrationTest : TestPropertyProvider {
             .execute()
         fixtures.attachment(f.id) // not linked to this submission
         val record = fixtures.conflictRecord(f.id, lawyer)
+        setMatter(record, ConflictMatterStatus.CLOSED, "Pat Counsel")
         val match = fixtures.conflictMatch(submission, record)
         dsl
             .update(CONFLICT_MATCH)
@@ -389,7 +399,8 @@ class SubmissionQueueIntegrationTest : TestPropertyProvider {
         assertEquals("consent", matchJson.field("resolution").stringValue)
         assertEquals(lawyer.toString(), matchJson.field("resolvedBy").stringValue)
         assertEquals(
-            """{"id":"$record","name":"Jane Doe","relationship":"former_client","fileNumber":"F-1"}""",
+            """{"id":"$record","name":"Jane Doe","relationship":"former_client","fileNumber":"F-1",""" +
+                """"matterStatus":"closed","responsibleLawyer":"Pat Counsel"}""",
             jsonMapper.writeValueAsString(matchJson.field("record")),
         )
         assertNull(matchJson.get("supersededAt"))
@@ -407,6 +418,68 @@ class SubmissionQueueIntegrationTest : TestPropertyProvider {
         assertNull(drafts[0].get("certifiedAt"))
         assertTrue(drafts[1].get("certifiedAt") != null)
         assertEquals(setOf("id", "version", "status", "createdAt", "certifiedAt"), drafts[1].keys())
+    }
+
+    private fun setMatter(
+        record: UUID,
+        matterStatus: ConflictMatterStatus?,
+        responsibleLawyer: String?,
+    ) = dsl
+        .update(CONFLICT_RECORD)
+        .set(CONFLICT_RECORD.MATTER_STATUS, matterStatus)
+        .set(CONFLICT_RECORD.RESPONSIBLE_LAWYER, responsibleLawyer)
+        .where(CONFLICT_RECORD.ID.eq(record))
+        .execute()
+
+    /** The `record` of the submission's only conflict match. */
+    private fun Firm.matchedRecord(submission: UUID): JsonNode {
+        val response = get("/submissions/$submission")
+        assertEquals(200, response.status, response.body)
+        val matches = json(response).field("conflictMatches")
+        assertEquals(1, matches.size())
+        return matches.item(0).field("record")
+    }
+
+    @Test
+    fun `a match shows its entry's values as edited after the match was made`() {
+        val f = Firm()
+        val submission = f.submission(SubmissionStatus.CONFLICT_REVIEW)
+        val record = fixtures.conflictRecord(f.id, f.user)
+        setMatter(record, ConflictMatterStatus.OPEN, "Pat Counsel")
+        fixtures.conflictMatch(submission, record)
+
+        val edit = f.patch("/conflicts/$record", """{"matterStatus":"closed","responsibleLawyer":"Lee Counsel"}""")
+        assertEquals(200, edit.status, edit.body)
+
+        val json = f.matchedRecord(submission)
+        assertEquals("closed", json.field("matterStatus").stringValue)
+        assertEquals("Lee Counsel", json.field("responsibleLawyer").stringValue)
+    }
+
+    @Test
+    fun `a match whose entry was deleted from the list still shows its matter status and responsible lawyer`() {
+        val f = Firm()
+        val submission = f.submission(SubmissionStatus.CONFLICT_REVIEW)
+        val record = fixtures.conflictRecord(f.id, f.user)
+        setMatter(record, ConflictMatterStatus.OPEN, "Pat Counsel")
+        fixtures.conflictMatch(submission, record)
+
+        val delete = f.delete("/conflicts/$record")
+        assertEquals(204, delete.status, delete.body)
+
+        val json = f.matchedRecord(submission)
+        assertEquals(record.toString(), json.field("id").stringValue)
+        assertEquals("open", json.field("matterStatus").stringValue)
+        assertEquals("Pat Counsel", json.field("responsibleLawyer").stringValue)
+    }
+
+    @Test
+    fun `a match's unset matter status and responsible lawyer are omitted like other null fields`() {
+        val f = Firm()
+        val submission = f.submission(SubmissionStatus.CONFLICT_REVIEW)
+        fixtures.conflictMatch(submission, fixtures.conflictRecord(f.id, f.user, fileNumber = null))
+
+        assertEquals(setOf("id", "name", "relationship"), f.matchedRecord(submission).keys())
     }
 
     @Test

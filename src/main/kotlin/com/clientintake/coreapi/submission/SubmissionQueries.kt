@@ -223,8 +223,14 @@ class SubmissionQueries(
     // Superseded matches are included (with supersededAt) so past resolutions stay explainable.
     private fun conflictMatches(submissionId: UUID) =
         dsl
-            .select(CONFLICT_MATCH.asterisk(), CONFLICT_RECORD.NAME, CONFLICT_RECORD.RELATIONSHIP, CONFLICT_RECORD.FILE_NUMBER)
-            .from(CONFLICT_MATCH)
+            .select(
+                CONFLICT_MATCH.asterisk(),
+                CONFLICT_RECORD.NAME,
+                CONFLICT_RECORD.RELATIONSHIP,
+                CONFLICT_RECORD.FILE_NUMBER,
+                CONFLICT_RECORD.MATTER_STATUS,
+                CONFLICT_RECORD.RESPONSIBLE_LAWYER,
+            ).from(CONFLICT_MATCH)
             .join(CONFLICT_RECORD)
             .on(CONFLICT_RECORD.ID.eq(CONFLICT_MATCH.RECORD_ID))
             .where(CONFLICT_MATCH.SUBMISSION_ID.eq(submissionId))
@@ -241,6 +247,8 @@ class SubmissionQueries(
                             r[CONFLICT_RECORD.NAME]!!,
                             r[CONFLICT_RECORD.RELATIONSHIP]!!.literal,
                             r[CONFLICT_RECORD.FILE_NUMBER],
+                            r[CONFLICT_RECORD.MATTER_STATUS]?.literal,
+                            r[CONFLICT_RECORD.RESPONSIBLE_LAWYER],
                         ),
                     resolution = r[CONFLICT_MATCH.RESOLUTION]?.literal,
                     resolvedBy = r[CONFLICT_MATCH.RESOLVED_BY],
