@@ -345,6 +345,14 @@ Conflict status: `pending`, `clear`, `review_needed`, `resolved`, `failed`.
 - The list query (`listQuery`) must keep using `submission_firm_created_idx` / `submission_queue_idx`; `SubmissionQueuePlanIntegrationTest` checks it with EXPLAIN. Re-run it if you change the query or those indexes.
 - Both carry `recheckNeeded` (PRI-25, see "Conflict check"). The list reads the firm's `conflict_list_updated_at` once per page instead of joining `firm`, so the query plan is unchanged.
 
+### Firm users
+
+`users/UserList.kt` and `UserController.kt` (PRI-52): the assignee picker for triage. Any signed-in firm user.
+
+- `GET /users`: the firm's active users as `FirmUserView` `{ id, name, role }` (never email or LSO number), by `lower(name), id`, keyset-paginated (`limit` 1–100, default 25). The cursor holds only the last user's ID, as in `GET /conflicts`; its position is read within the firm whatever the user's status, so disabling a user between pages doesn't break the next page.
+- `assignableUser(firmId)` is the one definition of "can be assigned" (same firm, `disabled_at IS NULL`). Both this list and `SubmissionStateMachine.assign` use it: change it there, never in one place only.
+- Tests: `UserListIntegrationTest`. `Fixtures.lawyer`/`staff` take an optional `name`.
+
 ### Status-to-endpoint matrix (LLD §9.2)
 
 | Endpoint | conflict_review | authorized | drafted | certified | declined |
@@ -391,7 +399,7 @@ External blockers (build against fakes until resolved): counsel review of the PR
 | -- | -- |
 | Foundation | PRI-7 scaffold · PRI-8 schema · PRI-12 audit log · PRI-13 auth · PRI-14 job queue |
 | Intake | PRI-17 intake endpoint · PRI-22 CAPTCHA/rate limits · PRI-23 attachments · PRI-27 malware scan |
-| Triage and queue | PRI-18 state machine/triage · PRI-20 submission list/detail |
+| Triage and queue | PRI-18 state machine/triage · PRI-20 submission list/detail · PRI-52 firm user list (for M2's PRI-45) |
 | Conflicts | PRI-9 matching engine · PRI-19 conflict list · PRI-24 Excel import · PRI-25 check job/re-run |
 | Lawyer gates | PRI-26 guard · PRI-28 resolve/authorize |
 | Drafting | PRI-10 templates/Form 14A · PRI-11 OpenAI-compatible LLM client · PRI-29 draft generation · PRI-15 evals and model comparison |

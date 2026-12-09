@@ -46,22 +46,25 @@ class Fixtures(
     fun lawyer(
         firmId: UUID,
         firebaseUid: String = UUID.randomUUID().toString(),
-    ): UUID = user(firmId, UserRole.LAWYER, firebaseUid)
+        name: String = "Test Lawyer",
+    ): UUID = user(firmId, UserRole.LAWYER, firebaseUid, name)
 
     fun staff(
         firmId: UUID,
         firebaseUid: String = UUID.randomUUID().toString(),
-    ): UUID = user(firmId, UserRole.STAFF, firebaseUid)
+        name: String = "Test Staff",
+    ): UUID = user(firmId, UserRole.STAFF, firebaseUid, name)
 
     private fun user(
         firmId: UUID,
         role: UserRole,
         firebaseUid: String,
+        name: String,
     ): UUID =
         dsl
             .insertInto(APP_USER)
             .set(APP_USER.FIRM_ID, firmId)
-            .set(APP_USER.NAME, if (role == UserRole.LAWYER) "Test Lawyer" else "Test Staff")
+            .set(APP_USER.NAME, name)
             .set(APP_USER.EMAIL, "${UUID.randomUUID()}@example.test")
             .set(APP_USER.ROLE, role)
             .set(APP_USER.LSO_NUMBER, if (role == UserRole.LAWYER) "12345A" else null)
