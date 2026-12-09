@@ -4,6 +4,7 @@
   "kind": "complete",
   "clientName": "Teodor Halvorsen-Mbeki",
   "matterType": "pi_motor_vehicle",
+  "answersSchemaVersion": "1",
   "answers": {
     "opposingParties": ["Winifred Ashgrove", "Ashgrove Florals Ltd."],
     "occurredOn": "June 3, 2024",

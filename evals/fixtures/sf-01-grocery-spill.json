@@ -4,6 +4,7 @@
   "kind": "complete",
   "clientName": "Cordelia Fairweather-Osei",
   "matterType": "pi_slip_and_fall",
+  "answersSchemaVersion": "1",
   "answers": {
     "opposingParties": ["Brightvale Grocers Inc."],
     "occurredOn": "January 18, 2025",

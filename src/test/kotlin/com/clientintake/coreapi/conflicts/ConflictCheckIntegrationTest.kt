@@ -231,7 +231,7 @@ class ConflictCheckIntegrationTest : TestPropertyProvider {
     }
 
     @Test
-    fun `the client, opposing parties, and others involved are all checked, on names and aliases`() {
+    fun `the client, opposing parties, and others involved (v1) are all checked, on names and aliases`() {
         val s = Scenario(clientName = "Zed Client", opposing = listOf("Northgate Property"), others = listOf("Crestline Insurance"))
         val client = s.addEntry("Zed Client")
         val opposing = s.addEntry("Northgate Property")
@@ -245,6 +245,27 @@ class ConflictCheckIntegrationTest : TestPropertyProvider {
             s.matches().map { it.recordId to it.enteredName }.toSet(),
         )
         assertTrue(s.matches().all { it.resolution == null })
+    }
+
+    @Test
+    fun `a v2 collision is checked on its opposing parties and the other driver's insurer`() {
+        val s = Scenario(clientName = "Zed Client")
+        val answers = mapOf("opposingParties" to listOf("Northgate Property"), "otherDriverInsurer" to "Crestline Insurance")
+        dsl
+            .update(SUBMISSION)
+            .set(SUBMISSION.ANSWERS, JSONB.valueOf(jsonMapper.writeValueAsString(answers)))
+            .set(SUBMISSION.ANSWERS_SCHEMA_VERSION, "2")
+            .where(SUBMISSION.ID.eq(s.submission))
+            .execute()
+        val opposing = s.addEntry("Northgate Property")
+        val insurer = s.addEntry("Crestline Insurance")
+
+        s.runCheck()
+
+        assertEquals(
+            setOf(opposing to "Northgate Property", insurer to "Crestline Insurance"),
+            s.matches().map { it.recordId to it.enteredName }.toSet(),
+        )
     }
 
     @Test

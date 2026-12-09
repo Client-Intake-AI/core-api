@@ -34,11 +34,13 @@ class EvalFixture(
     val kind: FixtureKind,
     val clientName: String,
     val matterType: MatterType,
-    /** The submission's `answers`, valid against the matter type's current question set. */
+    /** The question-set version [answers] follow, as stored in `answers_schema_version`. */
+    val answersSchemaVersion: String,
+    /** The submission's `answers`, valid against [answersSchemaVersion] of the matter type's question set. */
     val answers: JsonNode,
     val expectedGaps: List<ExpectedGap>,
 ) {
-    val intake get() = DraftingIntake(clientName, matterType, answers)
+    val intake get() = DraftingIntake(clientName, matterType, answers, answersSchemaVersion)
     val template: MatterTemplate get() = templateFor(matterType)
 
     /** The defendants for the Form 14A title block, as the client named them. */
@@ -75,6 +77,7 @@ fun parseFixture(text: String): EvalFixture {
         kind = FixtureKind.valueOf(node.str("kind").uppercase()),
         clientName = node.str("clientName"),
         matterType = MatterType.entries.single { it.literal == node.str("matterType") },
+        answersSchemaVersion = node.str("answersSchemaVersion"),
         answers = requireNotNull(node.get("answers")) { "fixture field 'answers' is missing" },
         expectedGaps =
             node

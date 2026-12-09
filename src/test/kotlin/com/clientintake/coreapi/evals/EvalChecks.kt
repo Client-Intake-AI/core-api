@@ -46,7 +46,8 @@ data class InventedFact(
 /**
  * The dates, dollar amounts, and proper names in [analysis] that don't appear in [source] (the prompt the model got:
  * the intake facts plus the template and instructions). Bracketed placeholders are gaps, not facts, so they're
- * skipped. Named Acts are left to [statuteProblems].
+ * skipped, and so is all-caps wording in `gaps` (a gap written in placeholder style, without the brackets) when
+ * looking for names. Named Acts are left to [statuteProblems].
  */
 fun inventedFacts(
     analysis: DraftAnalysis,
@@ -62,12 +63,14 @@ fun inventedFacts(
                 .filterNot { it.isSupportedBy(sourceDates) || (path == LIMITATION && it.isLimitationDateFrom(sourceDates)) }
                 .forEach { add(InventedFact(FactKind.DATE, it.text, path)) }
             dollarAmounts(text).filterNot { it.second in sourceAmounts }.forEach { add(InventedFact(FactKind.AMOUNT, it.first, path)) }
-            unknownProperNames(ACT_NAME.replace(text, " "), sourceWords).forEach { add(InventedFact(FactKind.NAME, it, path)) }
+            val nameText = if (path.startsWith(GAPS)) withoutAllCapsWords(text) else text
+            unknownProperNames(ACT_NAME.replace(nameText, " "), sourceWords).forEach { add(InventedFact(FactKind.NAME, it, path)) }
         }
     }
 }
 
 private const val LIMITATION = "limitationAssessment"
+private const val GAPS = "gaps["
 
 /**
  * Dates in the limitation assessment computed from an intake date ("two years from March 14, 2025" → "March 14,
@@ -87,6 +90,9 @@ fun limitationDates(
 private val PLACEHOLDER = Regex("""\[[^\[\]]*]""")
 
 internal fun withoutPlaceholders(text: String) = PLACEHOLDER.replace(text, " ")
+
+/** [text] without its all-caps words ("AMOUNT OF ADDITIONAL EXPENSES TO BE CONFIRMED"): placeholder wording. */
+internal fun withoutAllCapsWords(text: String) = WORD.replace(text) { m -> if (m.value.any { it.isLowerCase() }) m.value else " " }
 
 internal fun placeholdersIn(text: String) = PLACEHOLDER.findAll(text).map { it.value }.toList()
 

@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.clientintake.coreapi.db.P0_FIRM_ID
+import com.clientintake.coreapi.db.jooq.enums.AttachmentCategory
 import com.clientintake.coreapi.db.jooq.enums.JobStatus
 import com.clientintake.coreapi.db.jooq.enums.ScanStatus
 import com.clientintake.coreapi.db.jooq.tables.references.ATTACHMENT
@@ -118,8 +119,10 @@ class AttachmentIntegrationTest : TestPropertyProvider {
         filename: String? = FILENAME,
         mimeType: String? = "application/pdf",
         size: Long? = FILE.size.toLong(),
+        category: String? = "police_report",
     ): TestResponse {
-        val body = mapOf("filename" to filename, "mimeType" to mimeType, "size" to size).filterValues { it != null }
+        val body =
+            mapOf("filename" to filename, "mimeType" to mimeType, "size" to size, "category" to category).filterValues { it != null }
         return client.send(HttpRequest.POST("/public/attachments", body).contentType(MediaType.APPLICATION_JSON_TYPE).withCaptcha())
     }
 
@@ -240,6 +243,7 @@ class AttachmentIntegrationTest : TestPropertyProvider {
         assertEquals("application/pdf", row.mime)
         assertEquals(FILE.size.toLong(), row.size)
         assertEquals(ScanStatus.PENDING, row.scanStatus)
+        assertEquals(AttachmentCategory.POLICE_REPORT, row.category)
 
         setScanStatus(upload.id, ScanStatus.CLEAN) // the malware scan's job (PRI-27)
         val response = downloadUrl(submission, upload.id, firmUserToken())
@@ -315,12 +319,31 @@ class AttachmentIntegrationTest : TestPropertyProvider {
     }
 
     @Test
-    fun `a missing filename, type, or size is rejected with every error at once`() {
+    fun `a missing filename, type, size, or category is rejected with every error at once`() {
         val before = counts()
-        val fields = fieldErrors(requestUpload(filename = " ", mimeType = null, size = 0)).map { it.first }
+        val fields = fieldErrors(requestUpload(filename = " ", mimeType = null, size = 0, category = null)).map { it.first }
 
-        assertEquals(listOf("filename", "mimeType", "size"), fields)
+        assertEquals(listOf("category", "filename", "mimeType", "size"), fields)
         assertEquals(before, counts())
+    }
+
+    @Test
+    fun `an unknown category is rejected before an upload URL is issued`() {
+        val before = counts()
+        val response = requestUpload(category = "documents")
+
+        assertEquals(listOf("category" to "must be one of police_report, medical, income, photos"), fieldErrors(response))
+        assertEquals(before, counts())
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["police_report", "medical", "income", "photos"])
+    fun `each attachment area's category is stored with the upload`(category: String) {
+        val response = requestUpload(category = category)
+
+        assertEquals(201, response.status, response.body)
+        val id = UUID.fromString(json(response).get("attachmentId")!!.stringValue)
+        assertEquals(category, attachment(id)!!.category!!.literal)
     }
 
     @Test

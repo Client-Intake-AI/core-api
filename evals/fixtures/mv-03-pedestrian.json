@@ -4,6 +4,7 @@
   "kind": "complete",
   "clientName": "Ines Kowalczyk-Arden",
   "matterType": "pi_motor_vehicle",
+  "answersSchemaVersion": "1",
   "answers": {
     "opposingParties": ["Lachlan Prewitt"],
     "othersInvolved": ["Rosalind Tremblay-Oduya"],

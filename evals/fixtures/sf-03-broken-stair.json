@@ -4,6 +4,7 @@
   "kind": "complete",
   "clientName": "Philippa Szymanski-Grant",
   "matterType": "pi_slip_and_fall",
+  "answersSchemaVersion": "1",
   "answers": {
     "opposingParties": ["Harbourline Property Management Corp."],
     "othersInvolved": ["Augustin Ferreira"],

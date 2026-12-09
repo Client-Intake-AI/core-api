@@ -42,9 +42,13 @@ data class AttachmentUploadRequest(
     /** In bytes. The upload must be exactly this size. */
     @field:NotNull @field:Positive
     val size: Long?,
+    /** The form's attachment area the file is uploaded in. */
+    @field:Schema(type = "string", allowableValues = ["police_report", "medical", "income", "photos"])
+    @field:NotBlank
+    val category: String?,
 ) {
     // The filename can name the client: keep it out of logs.
-    override fun toString() = "AttachmentUploadRequest(mimeType=$mimeType, size=$size)"
+    override fun toString() = "AttachmentUploadRequest(mimeType=$mimeType, size=$size, category=$category)"
 }
 
 @Serdeable

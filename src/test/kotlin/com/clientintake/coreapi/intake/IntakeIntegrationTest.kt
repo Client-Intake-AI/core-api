@@ -118,7 +118,7 @@ class IntakeIntegrationTest : TestPropertyProvider {
         assertEquals(CLIENT_NAME, row.clientName)
         assertEquals(CLIENT_EMAIL, row.clientEmail)
         assertEquals("(416) 555-0100", row.clientPhone)
-        assertEquals("1", row.answersSchemaVersion)
+        assertEquals("2", row.answersSchemaVersion)
         assertEquals(
             jsonMapper.readValue(toJson(body["answers"]!!), JsonNode::class.java),
             jsonMapper.readValue(row.answers!!.data(), JsonNode::class.java),
@@ -227,6 +227,15 @@ class IntakeIntegrationTest : TestPropertyProvider {
             }
 
         assertEquals(listOf("answers.location", "answers.vehicles"), fieldErrors(submit(request("pi_slip_and_fall", answers))))
+    }
+
+    @Test
+    fun `questions that version 2 removed are refused`() {
+        val collision = motorVehicleAnswers().apply { put("othersInvolved", listOf("Someone")) }
+        val fall = slipAndFallAnswers().apply { put("causeOfFall", "Ice") }
+
+        assertEquals(listOf("answers.othersInvolved"), fieldErrors(submit(request("pi_motor_vehicle", collision))))
+        assertEquals(listOf("answers.causeOfFall"), fieldErrors(submit(request("pi_slip_and_fall", fall))))
     }
 
     @Test

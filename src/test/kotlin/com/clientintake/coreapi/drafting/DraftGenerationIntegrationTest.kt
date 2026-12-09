@@ -103,10 +103,15 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
         llm.close()
     }
 
-    /** A firm with a signed-in lawyer and one motor-vehicle submission in [status], authorized unless told not to. */
+    /**
+     * A firm with a signed-in lawyer and one motor-vehicle submission in [status], authorized unless told not to,
+     * with [answers] from question set [answersSchemaVersion].
+     */
     private inner class Scenario(
         status: SubmissionStatus = AUTHORIZED,
         authorized: Boolean = true,
+        answers: Map<String, Any?> = IntakePayloads.motorVehicleAnswers(),
+        answersSchemaVersion: String = "2",
     ) {
         val firm = fixtures.firm()
         val uid = UUID.randomUUID().toString()
@@ -116,7 +121,8 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
                 dsl
                     .update(SUBMISSION)
                     .set(SUBMISSION.CLIENT_NAME, IntakePayloads.CLIENT_NAME)
-                    .set(SUBMISSION.ANSWERS, JSONB.valueOf(IntakePayloads.toJson(IntakePayloads.motorVehicleAnswers())))
+                    .set(SUBMISSION.ANSWERS, JSONB.valueOf(IntakePayloads.toJson(answers)))
+                    .set(SUBMISSION.ANSWERS_SCHEMA_VERSION, answersSchemaVersion)
                     .where(SUBMISSION.ID.eq(it))
                     .execute()
                 if (authorized) fixtures.authorization(it, lawyer)
@@ -270,6 +276,52 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
         assertNull(event.actorId)
         val metadata = jsonMapper.readValue(event.metadata.data(), JsonNode::class.java)!!
         assertEquals(draftId.toString(), metadata.get("draftId")!!.stringValue)
+    }
+
+    @Test
+    fun `a v2 intake's defendants are its opposing parties, never the other driver's insurer`() {
+        val s = Scenario()
+        val draftId = s.requestDraft()
+        llm.complete(toJson(analysis()))
+
+        runJob(draftId)
+
+        val body = draft(draftId).body!!
+        assertTrue(body.contains("TO:     Northgate Property Management Inc."))
+        assertFalse(body.contains("Crestline"), "The insurer is conflict-checked, not sued")
+    }
+
+    @Test
+    fun `a v2 intake with no opposing parties drafts against the DEFENDANT placeholder`() {
+        val s = Scenario(answers = IntakePayloads.motorVehicleAnswers().apply { remove("opposingParties") })
+        val draftId = s.requestDraft()
+        llm.complete(toJson(analysis()))
+
+        runJob(draftId)
+
+        assertEquals(DraftStatus.COMPLETED, draft(draftId).status)
+        assertTrue(draft(draftId).body!!.contains("TO:     $DEFENDANT_PLACEHOLDER"))
+    }
+
+    @Test
+    fun `a stored v1 submission drafts from its v1 answers, rendered as before`() {
+        val s = Scenario(answers = IntakePayloads.motorVehicleAnswersV1(), answersSchemaVersion = "1")
+        val draftId = s.requestDraft()
+        llm.complete(toJson(analysis()))
+
+        runJob(draftId)
+
+        assertEquals(DraftStatus.COMPLETED, draft(draftId).status)
+        assertTrue(draft(draftId).body!!.contains("TO:     Northgate Property Management Inc."))
+        val sent =
+            llm.requests
+                .last()
+                .body
+                .get("messages")!!
+                .values()
+                .map { it.get("content")!!.stringValue }
+        val expected = buildDraftPrompt(DraftAnalysisFixtures.motorVehicleIntakeV1(), NEGLIGENCE_TEMPLATE).map { it.content }
+        assertEquals(expected, sent)
     }
 
     @Test

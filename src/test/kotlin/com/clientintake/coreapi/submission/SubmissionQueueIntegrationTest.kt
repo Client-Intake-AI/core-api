@@ -3,6 +3,7 @@ package com.clientintake.coreapi.submission
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.clientintake.coreapi.db.jooq.enums.AttachmentCategory
 import com.clientintake.coreapi.db.jooq.enums.ConflictMatterStatus
 import com.clientintake.coreapi.db.jooq.enums.ConflictResolution
 import com.clientintake.coreapi.db.jooq.enums.ConflictStatus
@@ -327,7 +328,7 @@ class SubmissionQueueIntegrationTest : TestPropertyProvider {
             .set(SUBMISSION.CONFLICT_CHECKED_AT, OffsetDateTime.now())
             .where(SUBMISSION.ID.eq(submission))
             .execute()
-        val attachment = fixtures.attachment(f.id, submission)
+        val attachment = fixtures.attachment(f.id, submission, AttachmentCategory.INCOME)
         dsl
             .update(ATTACHMENT)
             .set(ATTACHMENT.SCAN_STATUS, ScanStatus.CLEAN)
@@ -390,9 +391,10 @@ class SubmissionQueueIntegrationTest : TestPropertyProvider {
 
         val attachments = body.field("attachments")
         assertEquals(1, attachments.size())
-        assertEquals(setOf("id", "filename", "mime", "size", "scanStatus", "createdAt"), attachments.item(0).keys())
+        assertEquals(setOf("id", "filename", "mime", "size", "scanStatus", "category", "createdAt"), attachments.item(0).keys())
         assertEquals(attachment.toString(), attachments.item(0).field("id").stringValue)
         assertEquals("clean", attachments.item(0).field("scanStatus").stringValue)
+        assertEquals("income", attachments.item(0).field("category").stringValue)
 
         val matchJson = body.field("conflictMatches").item(0)
         assertEquals(match.toString(), matchJson.field("id").stringValue)

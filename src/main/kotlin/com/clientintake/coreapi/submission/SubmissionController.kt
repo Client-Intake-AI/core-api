@@ -67,6 +67,9 @@ data class AttachmentSummary(
     val size: Long,
     /** `pending`, `clean`, `infected`, or `failed`. Only `clean` files can be opened. */
     val scanStatus: String,
+    /** The form's attachment area it was uploaded in. Absent for files uploaded before categories (PRI-54). */
+    @field:Schema(type = "string", allowableValues = ["police_report", "medical", "income", "photos"], nullable = true)
+    val category: String?,
     val createdAt: OffsetDateTime,
 )
 

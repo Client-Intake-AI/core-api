@@ -131,7 +131,7 @@ class AttachmentScanIntegrationTest : TestPropertyProvider {
         val ticket =
             client.send(
                 HttpRequest
-                    .POST("/public/attachments", mapOf("filename" to FILENAME, "mimeType" to mime, "size" to content.size))
+                    .POST("/public/attachments", upload(mime, content.size))
                     .contentType(MediaType.APPLICATION_JSON_TYPE)
                     .withCaptcha(),
             )
@@ -210,7 +210,7 @@ class AttachmentScanIntegrationTest : TestPropertyProvider {
         val ticket =
             client.send(
                 HttpRequest
-                    .POST("/public/attachments", mapOf("filename" to FILENAME, "mimeType" to "application/pdf", "size" to 10))
+                    .POST("/public/attachments", upload("application/pdf", 10))
                     .contentType(MediaType.APPLICATION_JSON_TYPE)
                     .withCaptcha(),
             )
@@ -398,6 +398,12 @@ class AttachmentScanIntegrationTest : TestPropertyProvider {
             root.detachAppender(appender)
         }
     }
+
+    /** The `POST /public/attachments` body for a file of [mime] and [size]. */
+    private fun upload(
+        mime: String,
+        size: Int,
+    ) = mapOf("filename" to FILENAME, "mimeType" to mime, "size" to size, "category" to "photos")
 
     private companion object {
         const val BUCKET = "scan-test"

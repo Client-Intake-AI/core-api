@@ -4,6 +4,7 @@ import com.clientintake.coreapi.auth.CurrentUser
 import com.clientintake.coreapi.auth.fetchFirmOwned
 import com.clientintake.coreapi.db.P0_FIRM_ID
 import com.clientintake.coreapi.db.dbNowPlus
+import com.clientintake.coreapi.db.jooq.enums.AttachmentCategory
 import com.clientintake.coreapi.db.jooq.enums.ScanStatus
 import com.clientintake.coreapi.db.jooq.tables.references.ATTACHMENT
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
@@ -41,7 +42,7 @@ class Attachments(
     private val log = LoggerFactory.getLogger(Attachments::class.java)
 
     /**
-     * Checks the declared type and size (422 `VALIDATION_FAILED`, every field at once) before anything is stored or
+     * Checks the declared type, size, and category (422 `VALIDATION_FAILED`, every field at once) before anything is stored or
      * signed, then creates the attachment for the P0 firm with its cleanup job, and signs the upload URL.
      */
     fun createUpload(request: AttachmentUploadRequest): UploadTicket {
@@ -52,6 +53,10 @@ class Attachments(
         }
         if (request.size != null && request.size > settings.maxSize) {
             errors += FieldError("size", "must be at most ${settings.maxSize} bytes")
+        }
+        val category = AttachmentCategory.entries.firstOrNull { it.literal == request.category?.trim() }
+        if (!request.category.isNullOrBlank() && category == null) {
+            errors += FieldError("category", "must be one of ${AttachmentCategory.entries.joinToString { it.literal }}")
         }
         if (errors.isNotEmpty()) throw validationFailed(errors)
 
@@ -68,6 +73,7 @@ class Attachments(
                         .set(ATTACHMENT.FILENAME, request.filename!!.trim())
                         .set(ATTACHMENT.MIME, mime)
                         .set(ATTACHMENT.SIZE, request.size)
+                        .set(ATTACHMENT.CATEGORY, category)
                         .returningResult(ATTACHMENT.ID)
                         .fetchSingle()
                         .value1()!!

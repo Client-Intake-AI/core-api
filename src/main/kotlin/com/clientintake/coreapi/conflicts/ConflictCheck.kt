@@ -26,23 +26,26 @@ import java.util.UUID
  */
 const val CONFLICT_CHECK_JOB = "conflict_check"
 
-/** Answer keys whose values (lists of names) are checked, besides the client's own name. */
-private val NAME_LIST_ANSWERS = listOf("opposingParties", "othersInvolved")
+/**
+ * Answer keys whose values are checked, besides the client's own name: lists of names, or one name as text
+ * (`otherDriverInsurer`, question set v2). Read whatever the submission's question-set version; absent keys add none.
+ */
+private val NAME_ANSWERS = listOf("opposingParties", "othersInvolved", "otherDriverInsurer")
 
-/** The names a submission is checked under: the client, then the opposing parties and others involved. */
+/** The names a submission is checked under: the client, then the opposing parties, others involved, and insurer. */
 internal fun enteredNames(
     clientName: String,
     answers: JsonNode,
 ): List<String> =
     listOf(clientName) +
-        NAME_LIST_ANSWERS.flatMap { key ->
-            answers
-                .get(key)
-                ?.takeIf { it.isArray }
-                ?.values()
-                ?.filter { it.isString }
-                ?.map { it.stringValue }
-                .orEmpty()
+        NAME_ANSWERS.flatMap { key ->
+            val value = answers.get(key)
+            when {
+                value == null -> emptyList()
+                value.isString -> listOf(value.stringValue)
+                value.isArray -> value.values().filter { it.isString }.map { it.stringValue }
+                else -> emptyList()
+            }
         }
 
 /**
