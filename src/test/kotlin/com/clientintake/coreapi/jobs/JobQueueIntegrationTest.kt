@@ -6,9 +6,8 @@ import ch.qos.logback.core.read.ListAppender
 import com.clientintake.coreapi.db.jooq.enums.JobStatus
 import com.clientintake.coreapi.db.jooq.tables.records.JobRecord
 import com.clientintake.coreapi.db.jooq.tables.references.JOB
-import com.clientintake.coreapi.db.migrate
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.assertSqlState
-import com.clientintake.coreapi.support.postgresContainer
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.jooq.SQLDialect
@@ -38,16 +37,16 @@ import java.util.concurrent.atomic.AtomicInteger
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class JobQueueIntegrationTest {
-    private val postgres = postgresContainer().apply { start() }
+    private val database = TestPostgres.migratedDatabase()
     private val dataSource =
         HikariDataSource(
             HikariConfig().apply {
-                jdbcUrl = postgres.jdbcUrl
-                username = postgres.username
-                password = postgres.password
+                jdbcUrl = database.jdbcUrl
+                username = database.username
+                password = database.password
                 maximumPoolSize = 20
             },
-        ).also { ds -> ds.connection.use { migrate(it) } }
+        )
     private val dsl = DSL.using(dataSource, SQLDialect.POSTGRES)
     private val queue = JobQueue()
     private val workers = mutableListOf<JobWorker>()
@@ -71,7 +70,6 @@ class JobQueueIntegrationTest {
     @AfterAll
     fun stop() {
         dataSource.close()
-        postgres.stop()
     }
 
     private fun uniqueType() = "test_" + UUID.randomUUID().toString().replace("-", "_")

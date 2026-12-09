@@ -270,7 +270,7 @@ Built in PRI-13 (`auth/`).
 - `GET /drafts/:id`: `DraftDetail` with `analysis`, `factsToObtain` (the gaps), and `body` headed by `DRAFT_LABEL` until certified (the stored `draft.body` has no label; the DOCX has none because only certified drafts download). 403 for another firm's draft.
 - `GET /submissions/:id/drafts`: `DraftSummary` items newest version first, keyset on the version (`limit`, `cursor`). Metadata only.
 - `DraftAnalysis` and its nested types are `@JsonInclude(ALWAYS)`: the stored analysis must keep empty notes and lists to read back.
-- Tests: `DraftGenerationIntegrationTest` (HTTP, the handler run directly, and a `JobWorker` for retries) with `FakeLlmServer`; `DraftAssemblyTest` for the pure assembly. Tests that draft set `drafting.require-approved-templates=false`.
+- Tests: `DraftGenerationIntegrationTest` (HTTP and the handler run directly) with `FakeLlmServer`; retries until the draft fails are in `EndToEndWorkflowIntegrationTest`; `DraftAssemblyTest` for the pure assembly. Tests that draft set `drafting.require-approved-templates=false`.
 
 ## Draft certification
 
@@ -306,7 +306,11 @@ Built in PRI-13 (`auth/`).
 ## Testing
 
 - Unit tests for pure logic (matching, Form 14A assembly, state machine, guard).
-- Integration tests with Testcontainers: Postgres, MinIO (storage), ClamAV (scanner; `clamav/clamav-debian` pinned by digest in `ClamavIntegrationTest`, about 20s to start). MinIO no longer publishes images on Docker Hub: tests use Chainguard's build pinned by digest (`MINIO_IMAGE` in `AttachmentIntegrationTest`), and `compose.yaml` its `latest`.
+- Integration tests with Testcontainers: Postgres, MinIO (storage), ClamAV (scanner; `clamav/clamav-debian` pinned by digest in `ClamavIntegrationTest`, about 20s to start). MinIO no longer publishes images on Docker Hub: tests use Chainguard's build pinned by digest (`MINIO_IMAGE` in `support/TestStorage.kt`), and `compose.yaml` its `latest`. CI pulls these images (and builds the Firebase emulator) while Gradle compiles: keep the digests in `.github/workflows/ci.yml` in step with the tests'.
+- Test classes run in parallel JVMs (`maxParallelForks` in `build.gradle.kts`, half the CPUs). Each JVM starts one Postgres (`TestPostgres` in `support/TestDatabase.kt`) and, if needed, one MinIO (`TestStorage`). Never start your own Postgres or MinIO container in a test: take `TestPostgres.migratedDatabase()` (a fresh database cloned from a template migrated once per JVM; seed the P0 firm yourself if you need it) and pass `database.properties()` to Micronaut, or `TestPostgres.emptyDatabase()` for migration tests. Give each class its own bucket name with `TestStorage.properties(bucket)`. Nothing is shared between classes, so tests may still assume a database of their own.
+- Because JVMs run side by side, nothing may depend on a fixed port (`application-test.properties` sets `micronaut.server.port=-1`), a file outside `build/`, or global state across processes.
+- Don't repeat another test's checks. The guard's checks (role, firm, status matrix, decline, stored-state preconditions) live only in `GatedEndpointGuardIntegrationTest`; firm isolation across every endpoint and the full flow live in `EndToEndWorkflowIntegrationTest`. An endpoint's own test covers its handler and body preconditions.
+- `EndToEndWorkflowIntegrationTest` (PRI-32, `workflow/`) drives the LLD §11 scenarios through public HTTP endpoints and a real `JobWorker` running every `JobHandler`, with MinIO, the fake scanner, and `FakeLlmServer`. Only firms and users are written directly. Each step asserts status, conflict status, and the submission's full audit trail (`Matter.expect`), and every test asserts the captured logs hold no client data. All intakes share the P0 firm's conflict list, so each scenario names random parties (`partyName()`). Add a scenario there when a new step joins the flow.
 - Status and guard rules use table-driven tests that mirror the matrix below.
 - CI never calls a live LLM. Use a mocked OpenAI-compatible server. The eval suite and model comparison (PRI-15) is the only thing that calls real models, with synthetic fixtures only, and it runs on demand or nightly.
 - CAPTCHA and the malware scanner have fakes for local and CI use; the CAPTCHA fake (`CAPTCHA_PROVIDER=test`) refuses to run in production.

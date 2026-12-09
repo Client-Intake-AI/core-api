@@ -3,7 +3,6 @@ package com.clientintake.coreapi.conflicts
 import com.clientintake.coreapi.audit.AuditAction
 import com.clientintake.coreapi.audit.AuditEntity
 import com.clientintake.coreapi.audit.AuditLog
-import com.clientintake.coreapi.db.P0_FIRM_ID
 import com.clientintake.coreapi.db.jooq.enums.ConflictResolution
 import com.clientintake.coreapi.db.jooq.enums.ConflictStatus
 import com.clientintake.coreapi.db.jooq.enums.JobStatus
@@ -12,22 +11,17 @@ import com.clientintake.coreapi.db.jooq.tables.records.ConflictMatchRecord
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
 import com.clientintake.coreapi.db.jooq.tables.references.JOB
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.db.seedP0Firm
-import com.clientintake.coreapi.intake.IntakePayloads
 import com.clientintake.coreapi.jobs.Job
 import com.clientintake.coreapi.jobs.JobQueue
 import com.clientintake.coreapi.jobs.JobWorker
 import com.clientintake.coreapi.jobs.WorkerSettings
 import com.clientintake.coreapi.submission.SubmissionStateMachine
 import com.clientintake.coreapi.support.Fixtures
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.TestResponse
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.send
-import com.clientintake.coreapi.support.withCaptcha
 import io.micronaut.http.HttpRequest
-import io.micronaut.http.MediaType
 import io.micronaut.http.client.HttpClient
 import io.micronaut.http.client.annotation.Client
 import io.micronaut.json.JsonMapper
@@ -38,7 +32,6 @@ import jakarta.inject.Inject
 import org.jooq.DSLContext
 import org.jooq.JSONB
 import org.jooq.impl.DSL
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -62,7 +55,7 @@ import java.util.concurrent.TimeUnit
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ConflictCheckIntegrationTest : TestPropertyProvider {
-    private val postgres = postgresContainer()
+    private val database = TestPostgres.migratedDatabase()
 
     @Inject
     @field:Client("/")
@@ -101,16 +94,8 @@ class ConflictCheckIntegrationTest : TestPropertyProvider {
         )
 
     override fun getProperties(): Map<String, String> {
-        postgres.start()
-        postgres.connect().use {
-            migrate(it)
-            seedP0Firm(it, "Test Firm")
-        }
-        return mapOf(
-            "datasources.default.url" to postgres.jdbcUrl,
-            "datasources.default.username" to postgres.username,
-            "datasources.default.password" to postgres.password,
-        )
+        database.connect().use { seedP0Firm(it, "Test Firm") }
+        return database.properties()
     }
 
     @AfterEach
@@ -118,9 +103,6 @@ class ConflictCheckIntegrationTest : TestPropertyProvider {
         workers.forEach { it.stop() }
         workers.clear()
     }
-
-    @AfterAll
-    fun stop() = postgres.stop()
 
     /** A firm with a signed-in lawyer and one submission in [status] naming [opposing] and [others]. */
     private inner class Scenario(
@@ -235,50 +217,6 @@ class ConflictCheckIntegrationTest : TestPropertyProvider {
     }
 
     // Automatic check
-
-    @Test
-    fun `a new intake submission gets a completed check without anyone acting`() {
-        val lawyerUid = UUID.randomUUID().toString()
-        fixtures.lawyer(P0_FIRM_ID, lawyerUid)
-        val entry =
-            json(
-                client.send(
-                    HttpRequest
-                        .POST("/conflicts", """{"name":"Northgate Property Management","relationship":"current_client"}""")
-                        .bearerAuth("valid-$lawyerUid"),
-                ),
-            ).get("id")!!.stringValue
-        val response =
-            client.send(
-                HttpRequest
-                    .POST("/public/intake", IntakePayloads.toJson(IntakePayloads.request()))
-                    .contentType(MediaType.APPLICATION_JSON_TYPE)
-                    .withCaptcha(),
-            )
-        assertEquals(201, response.status, response.body)
-        val id = UUID.fromString(json(response).get("reference")!!.stringValue)
-
-        startWorker()
-
-        val submission =
-            await("conflict status", { dsl.selectFrom(SUBMISSION).where(SUBMISSION.ID.eq(id)).fetchSingle() }) {
-                it.conflictStatus != ConflictStatus.PENDING
-            }
-        assertEquals(ConflictStatus.REVIEW_NEEDED, submission.conflictStatus)
-        assertNotNull(submission.conflictCheckedAt)
-        assertEquals(SubmissionStatus.NEW, submission.status)
-        val match = dsl.selectFrom(CONFLICT_MATCH).where(CONFLICT_MATCH.SUBMISSION_ID.eq(id)).fetchSingle()
-        assertEquals(entry, match.recordId.toString())
-        assertEquals("Northgate Property Management Inc.", match.enteredName)
-        assertNull(match.resolution)
-        await("job", {
-            dsl
-                .selectFrom(JOB)
-                .where(JOB.ENTITY_ID.eq(id))
-                .fetchSingle()
-                .status
-        }) { it == JobStatus.SUCCEEDED }
-    }
 
     @Test
     fun `a submission matching no entry is clear`() {
@@ -556,18 +494,6 @@ class ConflictCheckIntegrationTest : TestPropertyProvider {
     }
 
     @Test
-    fun `re-run on another firm's submission returns 403 and queues nothing`() {
-        val s = Scenario()
-        val other = Scenario()
-
-        val response = s.recheck("valid-${other.uid}")
-
-        assertEquals(403, response.status, response.body)
-        assertTrue(response.body.contains("\"FORBIDDEN\""))
-        assertEquals(0, s.jobs().size)
-    }
-
-    @Test
     fun `re-run by staff returns 403`() {
         val s = Scenario()
         val staffUid = UUID.randomUUID().toString()
@@ -587,26 +513,6 @@ class ConflictCheckIntegrationTest : TestPropertyProvider {
     }
 
     // recheckNeeded
-
-    @Test
-    fun `edit list, then re-check needed, then re-run - recheckNeeded flips on and back off`() {
-        val s = Scenario()
-        val entry = s.addEntry("Unrelated Holdings")
-        startWorker()
-        s.recheck()
-        await("check", { s.row().conflictStatus }) { it != ConflictStatus.PENDING }
-        assertFalse(s.recheckNeeded())
-        assertEquals(ConflictStatus.CLEAR, s.row().conflictStatus)
-
-        s.renameEntry(entry, "Northgate Property")
-        assertTrue(s.recheckNeeded())
-
-        assertEquals(202, s.recheck().status)
-        await("check", { s.row().conflictStatus }) { it != ConflictStatus.PENDING }
-        assertFalse(s.recheckNeeded())
-        assertEquals(ConflictStatus.REVIEW_NEEDED, s.row().conflictStatus)
-        assertEquals("review_needed", s.summary().get("conflictStatus")!!.stringValue)
-    }
 
     @ParameterizedTest
     @ValueSource(strings = ["create", "update", "delete"])

@@ -155,6 +155,12 @@ tasks.named<io.micronaut.gradle.docker.MicronautDockerfile>("dockerfile") {
     baseImage = "eclipse-temurin:25-jre"
 }
 
+// Test classes run in parallel JVMs (half the CPUs). Each JVM starts one Postgres, and MinIO if a class needs it, and
+// gives every class a database and bucket of its own (support/TestDatabase.kt, TestStorage.kt): classes share no rows.
+tasks.withType<Test>().configureEach {
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+}
+
 // `test` runs everything. These run one kind only: unit tests need no Docker, integration tests use Testcontainers.
 tasks.register<Test>("unitTest") {
     group = "verification"

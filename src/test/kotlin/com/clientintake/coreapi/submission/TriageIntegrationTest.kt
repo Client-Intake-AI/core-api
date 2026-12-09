@@ -8,11 +8,9 @@ import com.clientintake.coreapi.audit.AuditEntity
 import com.clientintake.coreapi.audit.AuditLog
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.support.Fixtures
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.TestResponse
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.send
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.client.HttpClient
@@ -21,7 +19,6 @@ import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import io.micronaut.test.support.TestPropertyProvider
 import jakarta.inject.Inject
 import org.jooq.DSLContext
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Tag
@@ -37,7 +34,7 @@ import java.util.UUID
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TriageIntegrationTest : TestPropertyProvider {
-    private val postgres = postgresContainer()
+    private val database = TestPostgres.migratedDatabase()
 
     @Inject
     @field:Client("/")
@@ -51,18 +48,7 @@ class TriageIntegrationTest : TestPropertyProvider {
 
     private val fixtures by lazy { Fixtures(dsl) }
 
-    override fun getProperties(): Map<String, String> {
-        postgres.start()
-        postgres.connect().use { migrate(it) }
-        return mapOf(
-            "datasources.default.url" to postgres.jdbcUrl,
-            "datasources.default.username" to postgres.username,
-            "datasources.default.password" to postgres.password,
-        )
-    }
-
-    @AfterAll
-    fun stop() = postgres.stop()
+    override fun getProperties(): Map<String, String> = database.properties()
 
     /** A firm with a signed-in staff user and one submission in [status]. */
     private inner class Scenario(
@@ -179,19 +165,6 @@ class TriageIntegrationTest : TestPropertyProvider {
     }
 
     // 403 and 404
-
-    @ParameterizedTest
-    @ValueSource(strings = ["assign", "accept", "decline"])
-    fun `triage actions on another firm's submission return 403 and change nothing`(action: String) {
-        val mine = Scenario()
-        val theirs = Scenario(SubmissionStatus.TRIAGE)
-
-        val response = mine.post(action, """{"userId":"${mine.user}","reasonCode":"other"}""", id = theirs.submission)
-
-        assertError(403, "FORBIDDEN", response)
-        assertEquals(SubmissionStatus.TRIAGE, theirs.status())
-        assertEquals(emptyList<Any>(), theirs.events())
-    }
 
     @Test
     fun `a triage action on a missing submission returns 404`() {

@@ -11,7 +11,6 @@ import com.clientintake.coreapi.db.jooq.enums.MatterType
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.tables.references.JOB
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.db.seedP0Firm
 import com.clientintake.coreapi.intake.IntakePayloads.CLIENT_EMAIL
 import com.clientintake.coreapi.intake.IntakePayloads.CLIENT_NAME
@@ -20,9 +19,8 @@ import com.clientintake.coreapi.intake.IntakePayloads.motorVehicleAnswers
 import com.clientintake.coreapi.intake.IntakePayloads.request
 import com.clientintake.coreapi.intake.IntakePayloads.slipAndFallAnswers
 import com.clientintake.coreapi.intake.IntakePayloads.toJson
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.TestResponse
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.send
 import com.clientintake.coreapi.support.withCaptcha
 import io.micronaut.http.HttpRequest
@@ -35,7 +33,6 @@ import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import io.micronaut.test.support.TestPropertyProvider
 import jakarta.inject.Inject
 import org.jooq.DSLContext
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -55,7 +52,7 @@ import java.util.UUID
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class IntakeIntegrationTest : TestPropertyProvider {
-    private val postgres = postgresContainer()
+    private val database = TestPostgres.migratedDatabase()
 
     @Inject
     @field:Client("/")
@@ -68,22 +65,13 @@ class IntakeIntegrationTest : TestPropertyProvider {
     lateinit var jsonMapper: JsonMapper
 
     override fun getProperties(): Map<String, String> {
-        postgres.start()
-        postgres.connect().use { connection ->
-            migrate(connection)
+        database.connect().use { connection ->
             seedP0Firm(connection, "Test Firm")
             // Test-only failures, keyed on a client email so they affect only the tests that ask for them.
             connection.createStatement().use { it.execute(FAILURE_TRIGGERS) }
         }
-        return mapOf(
-            "datasources.default.url" to postgres.jdbcUrl,
-            "datasources.default.username" to postgres.username,
-            "datasources.default.password" to postgres.password,
-        )
+        return database.properties()
     }
-
-    @AfterAll
-    fun stop() = postgres.stop()
 
     private fun submit(body: Any): TestResponse =
         client.send(HttpRequest.POST("/public/intake", toJson(body)).contentType(MediaType.APPLICATION_JSON_TYPE).withCaptcha())

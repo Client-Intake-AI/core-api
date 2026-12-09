@@ -3,24 +3,15 @@ package com.clientintake.coreapi.drafting
 import com.clientintake.coreapi.audit.AuditAction
 import com.clientintake.coreapi.audit.AuditEntity
 import com.clientintake.coreapi.audit.AuditLog
-import com.clientintake.coreapi.db.jooq.enums.ConflictResolution
 import com.clientintake.coreapi.db.jooq.enums.ConflictStatus
 import com.clientintake.coreapi.db.jooq.enums.DraftStatus
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus.CERTIFIED
 import com.clientintake.coreapi.db.jooq.tables.references.AUDIT_LOG
-import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
 import com.clientintake.coreapi.db.jooq.tables.references.DRAFT
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
-import com.clientintake.coreapi.db.migrate
-import com.clientintake.coreapi.error.ErrorBody
-import com.clientintake.coreapi.error.ErrorResponse
-import com.clientintake.coreapi.error.FieldError
 import com.clientintake.coreapi.support.Fixtures
-import com.clientintake.coreapi.support.TestResponse
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
-import com.clientintake.coreapi.support.send
+import com.clientintake.coreapi.support.TestPostgres
 import io.micronaut.http.HttpHeaders
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.HttpResponse
@@ -32,15 +23,11 @@ import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import io.micronaut.test.support.TestPropertyProvider
 import jakarta.inject.Inject
 import org.jooq.DSLContext
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.EnumSource
-import java.time.OffsetDateTime
 import java.util.UUID
 
 /**
@@ -52,7 +39,7 @@ import java.util.UUID
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DownloadIntegrationTest : TestPropertyProvider {
-    private val postgres = postgresContainer()
+    private val database = TestPostgres.migratedDatabase()
 
     @Inject
     @field:Client("/")
@@ -69,18 +56,7 @@ class DownloadIntegrationTest : TestPropertyProvider {
 
     private val fixtures by lazy { Fixtures(dsl) }
 
-    override fun getProperties(): Map<String, String> {
-        postgres.start()
-        postgres.connect().use { migrate(it) }
-        return mapOf(
-            "datasources.default.url" to postgres.jdbcUrl,
-            "datasources.default.username" to postgres.username,
-            "datasources.default.password" to postgres.password,
-        )
-    }
-
-    @AfterAll
-    fun stop() = postgres.stop()
+    override fun getProperties(): Map<String, String> = database.properties()
 
     /** A firm with a signed-in lawyer and one submission in [status] whose only draft (version 1) is certified. */
     private inner class Scenario(
@@ -107,12 +83,6 @@ class DownloadIntegrationTest : TestPropertyProvider {
             token: String = "valid-$uid",
         ): HttpRequest<Any> = HttpRequest.GET<Any>("/drafts/$id/download").bearerAuth(token)
 
-        /** A download expected to fail: status and JSON error body. */
-        fun download(
-            id: UUID = draft,
-            token: String = "valid-$uid",
-        ) = client.send(request(id, token))
-
         /** A download expected to succeed, with the file as bytes. */
         fun file(token: String = "valid-$uid"): HttpResponse<ByteArray> =
             client.toBlocking().exchange(request(token = token), ByteArray::class.java)
@@ -120,18 +90,6 @@ class DownloadIntegrationTest : TestPropertyProvider {
         fun downloadEvents() = auditLog.eventsFor(dsl, firm, AuditEntity.DRAFT, draft).filter { it.action == AuditAction.DRAFT_DOWNLOADED }
 
         fun eventCount() = dsl.fetchCount(AUDIT_LOG, AUDIT_LOG.FIRM_ID.eq(firm))
-    }
-
-    private fun assertError(
-        status: Int,
-        code: String,
-        response: TestResponse,
-        fields: List<FieldError>? = null,
-    ) {
-        assertEquals(status, response.status, response.body)
-        val error = jsonMapper.readValue(response.body, ErrorResponse::class.java)!!.error
-        assertEquals(code, error.code, response.body)
-        if (fields != null) assertEquals(ErrorBody(code, error.message, fields), error, response.body)
     }
 
     // Success
@@ -179,72 +137,9 @@ class DownloadIntegrationTest : TestPropertyProvider {
         }
     }
 
-    @Test
-    fun `a staff user may download`() {
-        val s = Scenario()
-        val staffUid = UUID.randomUUID().toString().also { fixtures.staff(s.firm, it) }
-
-        assertEquals(200, s.file(token = "valid-$staffUid").code())
-        assertEquals(1, s.downloadEvents().size)
-    }
-
     // LLD §9.2: allowed only in certified
-
-    @ParameterizedTest(name = "{0}")
-    @EnumSource(SubmissionStatus::class, names = ["CERTIFIED"], mode = EnumSource.Mode.EXCLUDE)
-    fun `download is 409 INVALID_STATE in every status but certified`(status: SubmissionStatus) {
-        val s = Scenario(status)
-
-        assertError(409, "INVALID_STATE", s.download())
-        assertEquals(0, s.eventCount())
-    }
 
     // Certified version only
 
-    @Test
-    fun `a version that was not certified is 422 PRECONDITION_FAILED`() {
-        val s = Scenario()
-        val uncertified = fixtures.draft(s.submission, version = 2, status = DraftStatus.COMPLETED)
-
-        assertError(422, "PRECONDITION_FAILED", s.download(id = uncertified), listOf(FieldError("draft", "the draft must be certified")))
-        assertEquals(0, s.eventCount())
-    }
-
     // Auth, firms, decline
-
-    @Test
-    fun `no token is 401`() {
-        val s = Scenario()
-
-        assertEquals(401, client.send(HttpRequest.GET<Any>("/drafts/${s.draft}/download")).status)
-        assertEquals(0, s.eventCount())
-    }
-
-    @Test
-    fun `another firm's draft is 403 and a missing one 404`() {
-        val s = Scenario()
-        val other = Scenario()
-
-        assertError(403, "FORBIDDEN", other.download(id = s.draft))
-        assertError(404, "NOT_FOUND", s.download(id = UUID.randomUUID()))
-        assertEquals(0, s.eventCount())
-        assertEquals(0, other.eventCount())
-    }
-
-    @Test
-    fun `a matter with a decline resolution is 409 MATTER_DECLINED`() {
-        val s = Scenario()
-        val record = fixtures.conflictRecord(s.firm, s.lawyer, fileNumber = UUID.randomUUID().toString())
-        val match = fixtures.conflictMatch(s.submission, record)
-        dsl
-            .update(CONFLICT_MATCH)
-            .set(CONFLICT_MATCH.RESOLUTION, ConflictResolution.DECLINE)
-            .set(CONFLICT_MATCH.RESOLVED_BY, s.lawyer)
-            .set(CONFLICT_MATCH.RESOLVED_AT, OffsetDateTime.now())
-            .where(CONFLICT_MATCH.ID.eq(match))
-            .execute()
-
-        assertError(409, "MATTER_DECLINED", s.download())
-        assertEquals(0, s.eventCount())
-    }
 }

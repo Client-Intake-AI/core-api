@@ -6,10 +6,8 @@ import ch.qos.logback.core.read.ListAppender
 import com.clientintake.coreapi.auth.provisioning.IdentityAdmin
 import com.clientintake.coreapi.auth.provisioning.UserProvisioning
 import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.support.Fixtures
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.send
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.client.HttpClient
@@ -19,7 +17,6 @@ import io.micronaut.test.support.TestPropertyProvider
 import jakarta.inject.Inject
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Tag
@@ -33,7 +30,7 @@ import java.util.UUID
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AuthIntegrationTest : TestPropertyProvider {
-    private val postgres = postgresContainer()
+    private val database = TestPostgres.migratedDatabase()
 
     @Inject
     @field:Client("/")
@@ -44,18 +41,7 @@ class AuthIntegrationTest : TestPropertyProvider {
 
     private val fixtures by lazy { Fixtures(dsl) }
 
-    override fun getProperties(): Map<String, String> {
-        postgres.start()
-        postgres.connect().use { migrate(it) }
-        return mapOf(
-            "datasources.default.url" to postgres.jdbcUrl,
-            "datasources.default.username" to postgres.username,
-            "datasources.default.password" to postgres.password,
-        )
-    }
-
-    @AfterAll
-    fun stop() = postgres.stop()
+    override fun getProperties(): Map<String, String> = database.properties()
 
     private fun get(
         path: String,

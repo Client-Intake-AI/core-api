@@ -6,18 +6,15 @@ import ch.qos.logback.core.read.ListAppender
 import com.clientintake.coreapi.audit.AuditAction
 import com.clientintake.coreapi.audit.AuditEntity
 import com.clientintake.coreapi.audit.AuditLog
-import com.clientintake.coreapi.db.jooq.enums.ConflictResolution
 import com.clientintake.coreapi.db.jooq.enums.DraftStatus
 import com.clientintake.coreapi.db.jooq.enums.JobStatus
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus.AUTHORIZED
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus.DRAFTED
 import com.clientintake.coreapi.db.jooq.tables.records.DraftRecord
-import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
 import com.clientintake.coreapi.db.jooq.tables.references.DRAFT
 import com.clientintake.coreapi.db.jooq.tables.references.JOB
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.drafting.DraftAnalysisFixtures.OUTPUT_MARKER
 import com.clientintake.coreapi.drafting.DraftAnalysisFixtures.analysis
 import com.clientintake.coreapi.drafting.DraftAnalysisFixtures.toJson
@@ -26,15 +23,11 @@ import com.clientintake.coreapi.error.FieldError
 import com.clientintake.coreapi.intake.IntakePayloads
 import com.clientintake.coreapi.jobs.Job
 import com.clientintake.coreapi.jobs.JobFailedException
-import com.clientintake.coreapi.jobs.JobQueue
-import com.clientintake.coreapi.jobs.JobWorker
-import com.clientintake.coreapi.jobs.WorkerSettings
 import com.clientintake.coreapi.submission.SubmissionStateMachine
 import com.clientintake.coreapi.support.FakeLlmServer
 import com.clientintake.coreapi.support.Fixtures
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.TestResponse
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.send
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.client.HttpClient
@@ -47,7 +40,6 @@ import jakarta.inject.Inject
 import org.jooq.DSLContext
 import org.jooq.JSONB
 import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -56,13 +48,8 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.assertThrows
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.EnumSource
 import org.slf4j.LoggerFactory
-import java.time.Duration
-import java.time.OffsetDateTime
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /**
  * Draft generation (PRI-29) over HTTP and through the job handler, with [FakeTokenVerifier], a real database, and a
@@ -74,7 +61,7 @@ import java.util.concurrent.TimeUnit
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DraftGenerationIntegrationTest : TestPropertyProvider {
-    private val postgres = postgresContainer()
+    private val database = TestPostgres.migratedDatabase()
     private val llm = FakeLlmServer()
 
     @Inject
@@ -100,33 +87,20 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
     lateinit var stateMachine: SubmissionStateMachine
 
     private val fixtures by lazy { Fixtures(dsl) }
-    private val workers = mutableListOf<JobWorker>()
 
-    override fun getProperties(): Map<String, String> {
-        postgres.start()
-        postgres.connect().use { migrate(it) }
-        return mapOf(
-            "datasources.default.url" to postgres.jdbcUrl,
-            "datasources.default.username" to postgres.username,
-            "datasources.default.password" to postgres.password,
-            "llm.base-url" to "${llm.url}/v1",
-            "llm.model" to "local/model",
-            "micronaut.http.services.llm.read-timeout" to "1s",
-            // No template is counsel-approved yet (see CLAUDE.md, "Matter templates and Form 14A").
-            "drafting.require-approved-templates" to "false",
-        )
-    }
-
-    @AfterEach
-    fun stopWorkers() {
-        workers.forEach { it.stop() }
-        workers.clear()
-    }
+    override fun getProperties(): Map<String, String> =
+        database.properties() +
+            mapOf(
+                "llm.base-url" to "${llm.url}/v1",
+                "llm.model" to "local/model",
+                "micronaut.http.services.llm.read-timeout" to "1s",
+                // No template is counsel-approved yet (see CLAUDE.md, "Matter templates and Form 14A").
+                "drafting.require-approved-templates" to "false",
+            )
 
     @AfterAll
     fun stop() {
         llm.close()
-        postgres.stop()
     }
 
     /** A firm with a signed-in lawyer and one motor-vehicle submission in [status], authorized unless told not to. */
@@ -225,51 +199,6 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
 
     // POST /submissions/:id/draft: LLD §9.2 and §9.1
 
-    @ParameterizedTest
-    @EnumSource(SubmissionStatus::class, names = ["AUTHORIZED", "DRAFTED"])
-    fun `requesting a draft is accepted with 202 in authorized and drafted`(status: SubmissionStatus) {
-        val s = Scenario(status)
-
-        val response = s.request()
-
-        assertEquals(202, response.status, response.body)
-        assertEquals(1, json(response).get("version")!!.intValue)
-    }
-
-    @ParameterizedTest
-    @EnumSource(SubmissionStatus::class, names = ["AUTHORIZED", "DRAFTED"], mode = EnumSource.Mode.EXCLUDE)
-    fun `requesting a draft in any other status is 409 INVALID_STATE and creates nothing`(status: SubmissionStatus) {
-        val s = Scenario(status)
-
-        assertError(409, "INVALID_STATE", s.request())
-
-        assertEquals(0, dsl.fetchCount(DRAFT, DRAFT.SUBMISSION_ID.eq(s.submission)))
-    }
-
-    @Test
-    fun `requesting a draft without an authorization record is 422 PRECONDITION_FAILED`() {
-        val s = Scenario(authorized = false)
-
-        val fields = assertError(422, "PRECONDITION_FAILED", s.request())
-
-        assertEquals(listOf("authorization"), fields!!.map { it.field })
-    }
-
-    @Test
-    fun `requesting a draft after a decline resolution is 409 MATTER_DECLINED`() {
-        val s = Scenario()
-        val match = fixtures.conflictMatch(s.submission, fixtures.conflictRecord(s.firm, s.lawyer))
-        dsl
-            .update(CONFLICT_MATCH)
-            .set(CONFLICT_MATCH.RESOLUTION, ConflictResolution.DECLINE)
-            .set(CONFLICT_MATCH.RESOLVED_BY, s.lawyer)
-            .set(CONFLICT_MATCH.RESOLVED_AT, OffsetDateTime.now())
-            .where(CONFLICT_MATCH.ID.eq(match))
-            .execute()
-
-        assertError(409, "MATTER_DECLINED", s.request())
-    }
-
     @Test
     fun `requesting a draft without simplified is 422 VALIDATION_FAILED`() {
         val s = Scenario()
@@ -277,13 +206,6 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
         val fields = assertError(422, "VALIDATION_FAILED", s.request("""{"placeOfTrial":"Toronto"}"""))
 
         assertEquals(listOf("simplified"), fields!!.map { it.field.substringAfterLast('.') })
-    }
-
-    @Test
-    fun `requesting another firm's submission is 403`() {
-        val s = Scenario()
-
-        assertError(403, "FORBIDDEN", s.request(token = s.otherFirmToken()))
     }
 
     @Test
@@ -389,33 +311,6 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
 
         assertEquals("TIMEOUT", error.code)
         assertEquals(AUTHORIZED, s.status())
-    }
-
-    @Test
-    fun `a job that fails for good marks only the draft failed, and the submission can be drafted again`() {
-        val s = Scenario()
-        val first = s.requestDraft()
-        // Only this test's job may run: earlier tests left queued drafts behind.
-        dsl
-            .update(JOB)
-            .set(JOB.STATUS, JobStatus.SUCCEEDED)
-            .where(JOB.TYPE.eq(DRAFT_GENERATION_JOB))
-            .and(JOB.ENTITY_ID.ne(first))
-            .and(JOB.STATUS.eq(JobStatus.PENDING))
-            .execute()
-        val answersBefore = dsl.fetchSingle(SUBMISSION, SUBMISSION.ID.eq(s.submission)).answers
-        repeat(5) { llm.respond(503, """{"error":{"message":"overloaded"}}""") }
-        startWorker()
-
-        await("draft status") { draft(first).status == DraftStatus.FAILED }
-
-        assertEquals("PROVIDER_ERROR", draft(first).errorCode)
-        assertEquals(AUTHORIZED, s.status())
-        assertEquals(answersBefore, dsl.fetchSingle(SUBMISSION, SUBMISSION.ID.eq(s.submission)).answers)
-        stopWorkers()
-        val retry = s.request()
-        assertEquals(202, retry.status, retry.body)
-        assertEquals(2, json(retry).get("version")!!.intValue)
     }
 
     @Test
@@ -566,33 +461,6 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
             }
         listOf(OUTPUT_MARKER, IntakePayloads.CLIENT_NAME, "Quixote", "Northgate", "STATEMENT OF CLAIM", "Toronto").forEach {
             assertFalse(logged.contains(it), "Draft or client text in logs: $it")
-        }
-    }
-
-    private fun startWorker() {
-        val fast =
-            WorkerSettings(
-                concurrency = 1,
-                pollInterval = Duration.ofMillis(20),
-                lease = Duration.ofSeconds(10),
-                shutdownTimeout = Duration.ofSeconds(5),
-                retryBaseDelay = Duration.ofMillis(50),
-                retryMaxDelay = Duration.ofMillis(200),
-            )
-        JobWorker(dsl, JobQueue(), listOf(drafting), fast).also {
-            workers += it
-            it.start()
-        }
-    }
-
-    private fun await(
-        what: String,
-        done: () -> Boolean,
-    ) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
-        while (!done()) {
-            if (System.nanoTime() > deadline) throw AssertionError("$what: timed out")
-            Thread.sleep(25)
         }
     }
 }

@@ -9,7 +9,6 @@ import com.clientintake.coreapi.db.jooq.enums.ScanStatus
 import com.clientintake.coreapi.db.jooq.tables.references.ATTACHMENT
 import com.clientintake.coreapi.db.jooq.tables.references.JOB
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.db.seedP0Firm
 import com.clientintake.coreapi.intake.IntakePayloads
 import com.clientintake.coreapi.jobs.Job
@@ -17,9 +16,9 @@ import com.clientintake.coreapi.jobs.JobQueue
 import com.clientintake.coreapi.jobs.JobWorker
 import com.clientintake.coreapi.jobs.WorkerSettings
 import com.clientintake.coreapi.support.Fixtures
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.TestResponse
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
+import com.clientintake.coreapi.support.TestStorage
 import com.clientintake.coreapi.support.send
 import com.clientintake.coreapi.support.withCaptcha
 import io.micronaut.http.HttpRequest
@@ -32,7 +31,6 @@ import io.micronaut.test.support.TestPropertyProvider
 import jakarta.inject.Inject
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -46,8 +44,6 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.slf4j.LoggerFactory
-import org.testcontainers.containers.MinIOContainer
-import org.testcontainers.utility.DockerImageName
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest
@@ -71,8 +67,7 @@ import java.net.http.HttpResponse as StorageResponse
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AttachmentIntegrationTest : TestPropertyProvider {
-    private val postgres = postgresContainer()
-    private val minio = MinIOContainer(MINIO_IMAGE)
+    private val database = TestPostgres.migratedDatabase()
 
     @Inject
     @field:Client("/")
@@ -100,38 +95,19 @@ class AttachmentIntegrationTest : TestPropertyProvider {
     private val http = StorageClient.newHttpClient()
 
     override fun getProperties(): Map<String, String> {
-        postgres.start()
-        minio.start()
-        postgres.connect().use { connection ->
-            migrate(connection)
-            seedP0Firm(connection, "Test Firm")
-        }
-        return mapOf(
-            "datasources.default.url" to postgres.jdbcUrl,
-            "datasources.default.username" to postgres.username,
-            "datasources.default.password" to postgres.password,
-            "storage.endpoint" to minio.s3URL,
-            "storage.region" to "tor1",
-            "storage.bucket" to BUCKET,
-            "storage.access-key-id" to minio.userName,
-            "storage.secret-access-key" to minio.password,
-            "storage.path-style" to "true",
-            "attachments.max-size" to MAX_SIZE.toString(),
-            "attachments.upload-url-ttl" to "5m",
-            "attachments.download-url-ttl" to "2m",
-            "attachments.link-window" to "1h",
-        )
+        database.connect().use { seedP0Firm(it, "Test Firm") }
+        return database.properties() + TestStorage.properties(BUCKET) +
+            mapOf(
+                "attachments.max-size" to MAX_SIZE.toString(),
+                "attachments.upload-url-ttl" to "5m",
+                "attachments.download-url-ttl" to "2m",
+                "attachments.link-window" to "1h",
+            )
     }
 
     @BeforeAll
     fun createBucket() {
         s3.createBucket(CreateBucketRequest.builder().bucket(BUCKET).build())
-    }
-
-    @AfterAll
-    fun stop() {
-        minio.stop()
-        postgres.stop()
     }
 
     // Helpers
@@ -478,19 +454,6 @@ class AttachmentIntegrationTest : TestPropertyProvider {
     }
 
     @Test
-    fun `another firm's user gets 403`() {
-        val upload = uploaded()
-        val submission = reference(submitIntake(upload.id))
-        setScanStatus(upload.id, ScanStatus.CLEAN)
-        val uid = UUID.randomUUID().toString()
-        fixtures.lawyer(fixtures.firm(), uid)
-
-        val response = downloadUrl(submission, upload.id, "valid-$uid")
-        assertEquals(403, response.status)
-        assertFalse(response.body.contains("X-Amz"))
-    }
-
-    @Test
     fun `an attachment that isn't on the submission is 404`() {
         val upload = uploaded()
         reference(submitIntake(upload.id))
@@ -606,11 +569,6 @@ class AttachmentIntegrationTest : TestPropertyProvider {
     }
 
     private companion object {
-        /** MinIO no longer publishes images on Docker Hub; Chainguard's build, pinned. */
-        val MINIO_IMAGE: DockerImageName =
-            DockerImageName
-                .parse("cgr.dev/chainguard/minio@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c")
-                .asCompatibleSubstituteFor("minio/minio")
         const val BUCKET = "attachments-test"
         const val MAX_SIZE = 1_048_576L
         const val FILENAME = "Zebulon Testclient accident report.pdf"

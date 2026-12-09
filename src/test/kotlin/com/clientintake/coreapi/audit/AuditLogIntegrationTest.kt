@@ -2,11 +2,9 @@ package com.clientintake.coreapi.audit
 
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.support.Fixtures
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.assertSqlState
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.queryColumn
 import org.jooq.SQLDialect
 import org.jooq.impl.DSL
@@ -24,8 +22,7 @@ import java.util.UUID
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AuditLogIntegrationTest {
-    private val postgres = postgresContainer().apply { start() }
-    private val connection = postgres.connect().also { migrate(it) }
+    private val connection = TestPostgres.migratedDatabase().connect()
     private val dsl = DSL.using(connection, SQLDialect.POSTGRES)
     private val fixtures = Fixtures(dsl)
     private val audit = AuditLog()
@@ -33,7 +30,6 @@ class AuditLogIntegrationTest {
     @AfterAll
     fun stop() {
         connection.close()
-        postgres.stop()
     }
 
     private inner class Scenario {

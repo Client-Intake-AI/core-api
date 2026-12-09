@@ -5,9 +5,8 @@ import com.clientintake.coreapi.db.jooq.enums.ConflictResolution
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_RECORD
 import com.clientintake.coreapi.support.Fixtures
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.assertSqlState
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.queryColumn
 import org.jooq.SQLDialect
 import org.jooq.impl.DSL
@@ -27,15 +26,13 @@ import java.util.UUID
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SchemaIntegrationTest {
-    private val postgres = postgresContainer().apply { start() }
-    private val connection = postgres.connect().also { migrate(it) }
+    private val connection = TestPostgres.migratedDatabase().connect()
     private val dsl = DSL.using(connection, SQLDialect.POSTGRES)
     private val fixtures = Fixtures(dsl)
 
     @AfterAll
     fun stop() {
         connection.close()
-        postgres.stop()
     }
 
     /** One row in every table, all owned by one firm. */

@@ -5,10 +5,8 @@ import com.clientintake.coreapi.auth.provisioning.NewUser
 import com.clientintake.coreapi.auth.provisioning.UserProvisioning
 import com.clientintake.coreapi.db.jooq.enums.UserRole
 import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.support.Fixtures
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
+import com.clientintake.coreapi.support.TestPostgres
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.UserRecord
@@ -55,8 +53,7 @@ class FirebaseEmulatorIntegrationTest {
     private val auth = FirebaseAuth.getInstance(app)
     private val verifier = FirebaseTokenVerifier(auth)
 
-    private val postgres = postgresContainer().apply { start() }
-    private val connection = postgres.connect().also { migrate(it) }
+    private val connection = TestPostgres.migratedDatabase().connect()
     private val dsl = DSL.using(connection, SQLDialect.POSTGRES)
     private val provisioning = UserProvisioning(dsl, FirebaseIdentityAdmin(auth))
     private val http = HttpClient.newHttpClient()
@@ -66,7 +63,6 @@ class FirebaseEmulatorIntegrationTest {
         app.delete()
         FirebaseProcessEnvironment.clearCache()
         connection.close()
-        postgres.stop()
         emulator.stop()
     }
 
