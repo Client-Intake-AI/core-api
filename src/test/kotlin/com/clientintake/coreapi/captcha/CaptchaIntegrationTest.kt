@@ -6,13 +6,11 @@ import ch.qos.logback.core.read.ListAppender
 import com.clientintake.coreapi.db.jooq.tables.references.ATTACHMENT
 import com.clientintake.coreapi.db.jooq.tables.references.JOB
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.db.seedP0Firm
 import com.clientintake.coreapi.intake.IntakePayloads
 import com.clientintake.coreapi.support.FakeCaptchaServer
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.TestResponse
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.send
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.MediaType
@@ -39,7 +37,7 @@ import org.slf4j.LoggerFactory
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class CaptchaIntegrationTest : TestPropertyProvider {
-    private val postgres = postgresContainer()
+    private val database = TestPostgres.migratedDatabase()
     private val captchaServer = FakeCaptchaServer()
 
     @Inject
@@ -50,25 +48,18 @@ class CaptchaIntegrationTest : TestPropertyProvider {
     lateinit var dsl: DSLContext
 
     override fun getProperties(): Map<String, String> {
-        postgres.start()
-        postgres.connect().use { connection ->
-            migrate(connection)
-            seedP0Firm(connection, "Test Firm")
-        }
-        return mapOf(
-            "datasources.default.url" to postgres.jdbcUrl,
-            "datasources.default.username" to postgres.username,
-            "datasources.default.password" to postgres.password,
-            "captcha.provider" to "turnstile",
-            "captcha.secret" to FakeCaptchaServer.SECRET,
-            "captcha.verify-url" to captchaServer.verifyUrl,
-        )
+        database.connect().use { seedP0Firm(it, "Test Firm") }
+        return database.properties() +
+            mapOf(
+                "captcha.provider" to "turnstile",
+                "captcha.secret" to FakeCaptchaServer.SECRET,
+                "captcha.verify-url" to captchaServer.verifyUrl,
+            )
     }
 
     @AfterAll
     fun stop() {
         captchaServer.close()
-        postgres.stop()
     }
 
     private fun intake(token: String?): TestResponse =

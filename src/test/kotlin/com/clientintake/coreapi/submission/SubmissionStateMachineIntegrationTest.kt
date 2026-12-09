@@ -7,11 +7,9 @@ import com.clientintake.coreapi.db.jooq.enums.DeclineReason
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.error.ApiException
 import com.clientintake.coreapi.support.Fixtures
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
+import com.clientintake.coreapi.support.TestPostgres
 import io.micronaut.http.HttpStatus
 import org.jooq.DSLContext
 import org.jooq.SQLDialect
@@ -35,8 +33,8 @@ import java.util.concurrent.TimeUnit
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SubmissionStateMachineIntegrationTest {
-    private val postgres = postgresContainer().apply { start() }
-    private val connection = postgres.connect().also { migrate(it) }
+    private val database = TestPostgres.migratedDatabase()
+    private val connection = database.connect()
     private val dsl = DSL.using(connection, SQLDialect.POSTGRES)
     private val fixtures = Fixtures(dsl)
     private val auditLog = AuditLog()
@@ -45,7 +43,6 @@ class SubmissionStateMachineIntegrationTest {
     @AfterAll
     fun stop() {
         connection.close()
-        postgres.stop()
     }
 
     private inner class Scenario(
@@ -213,8 +210,8 @@ class SubmissionStateMachineIntegrationTest {
     @Test
     fun `concurrent transitions on one submission run one at a time, so only one accept succeeds`() {
         val s = Scenario(SubmissionStatus.TRIAGE)
-        postgres.connect().use { first ->
-            postgres.connect().use { second ->
+        database.connect().use { first ->
+            database.connect().use { second ->
                 first.autoCommit = false
                 machine.apply(DSL.using(first, SQLDialect.POSTGRES), s.actor, s.submission, SubmissionEvent.ACCEPT)
 

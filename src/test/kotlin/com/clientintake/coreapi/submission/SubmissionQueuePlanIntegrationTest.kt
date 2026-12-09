@@ -3,10 +3,8 @@ package com.clientintake.coreapi.submission
 import com.clientintake.coreapi.db.jooq.enums.ConflictStatus
 import com.clientintake.coreapi.db.jooq.enums.MatterType
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.support.Fixtures
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
+import com.clientintake.coreapi.support.TestPostgres
 import org.jooq.DSLContext
 import org.jooq.SQLDialect
 import org.jooq.impl.DSL
@@ -29,16 +27,13 @@ import java.util.UUID
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SubmissionQueuePlanIntegrationTest {
-    private val postgres = postgresContainer()
     private lateinit var connection: Connection
     private lateinit var dsl: DSLContext
     private lateinit var firm: UUID
 
     @BeforeAll
     fun start() {
-        postgres.start()
-        connection = postgres.connect()
-        migrate(connection)
+        connection = TestPostgres.migratedDatabase().connect()
         dsl = DSL.using(connection, SQLDialect.POSTGRES)
         val fixtures = Fixtures(dsl)
         val firms = List(20) { fixtures.firm() }
@@ -66,7 +61,6 @@ class SubmissionQueuePlanIntegrationTest {
     @AfterAll
     fun stop() {
         connection.close()
-        postgres.stop()
     }
 
     fun queries() =

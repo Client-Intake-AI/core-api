@@ -11,11 +11,9 @@ import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.tables.references.ATTACHMENT
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.support.Fixtures
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.TestResponse
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.send
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.client.HttpClient
@@ -27,7 +25,6 @@ import io.micronaut.test.support.TestPropertyProvider
 import jakarta.inject.Inject
 import org.jooq.DSLContext
 import org.jooq.JSONB
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -47,7 +44,7 @@ import java.util.UUID
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SubmissionQueueIntegrationTest : TestPropertyProvider {
-    private val postgres = postgresContainer()
+    private val database = TestPostgres.migratedDatabase()
 
     @Inject
     @field:Client("/")
@@ -61,18 +58,7 @@ class SubmissionQueueIntegrationTest : TestPropertyProvider {
 
     private val fixtures by lazy { Fixtures(dsl) }
 
-    override fun getProperties(): Map<String, String> {
-        postgres.start()
-        postgres.connect().use { migrate(it) }
-        return mapOf(
-            "datasources.default.url" to postgres.jdbcUrl,
-            "datasources.default.username" to postgres.username,
-            "datasources.default.password" to postgres.password,
-        )
-    }
-
-    @AfterAll
-    fun stop() = postgres.stop()
+    override fun getProperties(): Map<String, String> = database.properties()
 
     /** A firm with a signed-in staff user. Each instance is an isolated tenant. */
     private inner class Firm {

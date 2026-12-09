@@ -27,6 +27,18 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      # Fetch the test containers' images in the background while Gradle compiles, so tests don't wait for them. Same
+      # references as the tests (support/TestStorage.kt, ClamavIntegrationTest, FirebaseEmulatorIntegrationTest). The
+      # emulator is built with the classic builder, whose cache Testcontainers' build reuses. Best effort: a test pulls
+      # or builds whatever is missing.
+      - name: Warm up test images
+        run: |
+          (
+            docker pull cgr.dev/chainguard/minio@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c
+            docker pull clamav/clamav-debian:1.4@sha256:56c14eaafe5570279199412c08f5ad91ebcf611f858bf7ad6db681ba14193d80
+            DOCKER_BUILDKIT=0 docker build -t core-api-firebase-auth-emulator docker/firebase-auth-emulator
+          ) > "$RUNNER_TEMP/warm-up.log" 2>&1 &
+
       # Lint (ktlint), unit + integration tests (Testcontainers uses the runner's Docker), OpenAPI generation.
       - run: ./gradlew build
 

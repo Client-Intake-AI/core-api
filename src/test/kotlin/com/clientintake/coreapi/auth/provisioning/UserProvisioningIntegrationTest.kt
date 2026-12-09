@@ -2,10 +2,8 @@ package com.clientintake.coreapi.auth.provisioning
 
 import com.clientintake.coreapi.db.jooq.enums.UserRole
 import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.support.Fixtures
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
+import com.clientintake.coreapi.support.TestPostgres
 import org.jooq.SQLDialect
 import org.jooq.impl.DSL
 import org.junit.jupiter.api.AfterAll
@@ -23,15 +21,13 @@ import java.util.UUID
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class UserProvisioningIntegrationTest {
-    private val postgres = postgresContainer().apply { start() }
-    private val connection = postgres.connect().also { migrate(it) }
+    private val connection = TestPostgres.migratedDatabase().connect()
     private val dsl = DSL.using(connection, SQLDialect.POSTGRES)
     private val fixtures = Fixtures(dsl)
 
     @AfterAll
     fun stop() {
         connection.close()
-        postgres.stop()
     }
 
     /** Records calls; [onCreate] runs inside createUser to simulate failures. */

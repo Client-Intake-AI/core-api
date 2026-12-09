@@ -15,15 +15,13 @@ import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus.DRAFTED
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
 import com.clientintake.coreapi.db.jooq.tables.references.LAWYER_AUTHORIZATION
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.error.ErrorBody
 import com.clientintake.coreapi.error.ErrorResponse
 import com.clientintake.coreapi.error.FieldError
 import com.clientintake.coreapi.support.Fixtures
 import com.clientintake.coreapi.support.GatedTestEndpoints
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.TestResponse
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.send
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.client.HttpClient
@@ -33,7 +31,6 @@ import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import io.micronaut.test.support.TestPropertyProvider
 import jakarta.inject.Inject
 import org.jooq.DSLContext
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -53,7 +50,7 @@ import java.util.concurrent.Executors
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class GatedEndpointGuardIntegrationTest : TestPropertyProvider {
-    private val postgres = postgresContainer()
+    private val database = TestPostgres.migratedDatabase()
 
     @Inject
     @field:Client("/")
@@ -73,18 +70,7 @@ class GatedEndpointGuardIntegrationTest : TestPropertyProvider {
 
     private val fixtures by lazy { Fixtures(dsl) }
 
-    override fun getProperties(): Map<String, String> {
-        postgres.start()
-        postgres.connect().use { migrate(it) }
-        return mapOf(
-            "datasources.default.url" to postgres.jdbcUrl,
-            "datasources.default.username" to postgres.username,
-            "datasources.default.password" to postgres.password,
-        )
-    }
-
-    @AfterAll
-    fun stop() = postgres.stop()
+    override fun getProperties(): Map<String, String> = database.properties()
 
     /**
      * A firm with a signed-in lawyer and one submission in [status] that meets every endpoint's stored-state

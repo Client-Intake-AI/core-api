@@ -3,7 +3,6 @@ package com.clientintake.coreapi.drafting
 import com.clientintake.coreapi.audit.AuditAction
 import com.clientintake.coreapi.audit.AuditEntity
 import com.clientintake.coreapi.audit.AuditLog
-import com.clientintake.coreapi.db.jooq.enums.ConflictResolution
 import com.clientintake.coreapi.db.jooq.enums.ConflictStatus
 import com.clientintake.coreapi.db.jooq.enums.DraftStatus
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
@@ -11,17 +10,14 @@ import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus.CERTIFIED
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus.DRAFTED
 import com.clientintake.coreapi.db.jooq.tables.references.AUDIT_LOG
 import com.clientintake.coreapi.db.jooq.tables.references.CERTIFICATION
-import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
 import com.clientintake.coreapi.db.jooq.tables.references.DRAFT
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.error.ErrorBody
 import com.clientintake.coreapi.error.ErrorResponse
 import com.clientintake.coreapi.error.FieldError
 import com.clientintake.coreapi.support.Fixtures
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.TestResponse
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.send
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.client.HttpClient
@@ -32,7 +28,6 @@ import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import io.micronaut.test.support.TestPropertyProvider
 import jakarta.inject.Inject
 import org.jooq.DSLContext
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -43,7 +38,6 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.MethodSource
-import java.time.OffsetDateTime
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
@@ -58,7 +52,7 @@ import java.util.concurrent.Executors
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class CertifyIntegrationTest : TestPropertyProvider {
-    private val postgres = postgresContainer()
+    private val database = TestPostgres.migratedDatabase()
 
     @Inject
     @field:Client("/")
@@ -75,18 +69,7 @@ class CertifyIntegrationTest : TestPropertyProvider {
 
     private val fixtures by lazy { Fixtures(dsl) }
 
-    override fun getProperties(): Map<String, String> {
-        postgres.start()
-        postgres.connect().use { migrate(it) }
-        return mapOf(
-            "datasources.default.url" to postgres.jdbcUrl,
-            "datasources.default.username" to postgres.username,
-            "datasources.default.password" to postgres.password,
-        )
-    }
-
-    @AfterAll
-    fun stop() = postgres.stop()
+    override fun getProperties(): Map<String, String> = database.properties()
 
     /**
      * A firm with a signed-in lawyer (LSO number `12345A`) and one authorized submission in [status] whose only draft
@@ -116,8 +99,6 @@ class CertifyIntegrationTest : TestPropertyProvider {
             token: String = "valid-$uid",
             id: UUID = draft,
         ) = client.send(HttpRequest.POST("/drafts/$id/certify", body).bearerAuth(token))
-
-        fun staffToken(): String = "valid-" + UUID.randomUUID().toString().also { fixtures.staff(firm, it) }
 
         fun status() = dsl.fetchValue(SUBMISSION.STATUS, SUBMISSION.ID.eq(submission))
 
@@ -260,15 +241,6 @@ class CertifyIntegrationTest : TestPropertyProvider {
 
     // LLD §9.2: allowed only in drafted
 
-    @ParameterizedTest(name = "{0}")
-    @EnumSource(SubmissionStatus::class, names = ["DRAFTED"], mode = EnumSource.Mode.EXCLUDE)
-    fun `certify is 409 INVALID_STATE in every status but drafted`(status: SubmissionStatus) {
-        val s = Scenario(status)
-
-        assertError(409, "INVALID_STATE", s.certify())
-        s.assertNothingWritten(status)
-    }
-
     // Latest completed version only
 
     @Test
@@ -341,41 +313,6 @@ class CertifyIntegrationTest : TestPropertyProvider {
     }
 
     // Roles, firms, decline
-
-    @Test
-    fun `a staff user is 403 and nothing is written`() {
-        val s = Scenario()
-
-        assertError(403, "FORBIDDEN", s.certify(token = s.staffToken()))
-        s.assertNothingWritten()
-    }
-
-    @Test
-    fun `another firm's draft is 403 and a missing one 404`() {
-        val s = Scenario()
-        val other = Scenario()
-
-        assertError(403, "FORBIDDEN", other.certify(id = s.draft))
-        assertError(404, "NOT_FOUND", s.certify(id = UUID.randomUUID()))
-        s.assertNothingWritten()
-    }
-
-    @Test
-    fun `a matter with a decline resolution is 409 MATTER_DECLINED`() {
-        val s = Scenario()
-        val record = fixtures.conflictRecord(s.firm, s.lawyer, fileNumber = UUID.randomUUID().toString())
-        val match = fixtures.conflictMatch(s.submission, record)
-        dsl
-            .update(CONFLICT_MATCH)
-            .set(CONFLICT_MATCH.RESOLUTION, ConflictResolution.DECLINE)
-            .set(CONFLICT_MATCH.RESOLVED_BY, s.lawyer)
-            .set(CONFLICT_MATCH.RESOLVED_AT, OffsetDateTime.now())
-            .where(CONFLICT_MATCH.ID.eq(match))
-            .execute()
-
-        assertError(409, "MATTER_DECLINED", s.certify())
-        s.assertNothingWritten()
-    }
 
     companion object {
         private const val VALID_BODY = """{"factsVerified":true,"lawConfirmed":true,"lawyerName":"Test Lawyer","lsoNumber":"12345A"}"""

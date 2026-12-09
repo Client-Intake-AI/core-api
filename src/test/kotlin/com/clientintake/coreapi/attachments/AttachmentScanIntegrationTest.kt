@@ -15,7 +15,6 @@ import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.tables.references.ATTACHMENT
 import com.clientintake.coreapi.db.jooq.tables.references.JOB
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.db.seedP0Firm
 import com.clientintake.coreapi.intake.IntakePayloads
 import com.clientintake.coreapi.jobs.Job
@@ -25,9 +24,9 @@ import com.clientintake.coreapi.jobs.JobWorker
 import com.clientintake.coreapi.jobs.WorkerSettings
 import com.clientintake.coreapi.support.EICAR_TEST_FILE
 import com.clientintake.coreapi.support.Fixtures
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.TestResponse
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
+import com.clientintake.coreapi.support.TestStorage
 import com.clientintake.coreapi.support.send
 import com.clientintake.coreapi.support.withCaptcha
 import io.micronaut.http.HttpRequest
@@ -39,7 +38,6 @@ import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import io.micronaut.test.support.TestPropertyProvider
 import jakarta.inject.Inject
 import org.jooq.DSLContext
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -49,8 +47,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.assertThrows
 import org.slf4j.LoggerFactory
-import org.testcontainers.containers.MinIOContainer
-import org.testcontainers.utility.DockerImageName
 import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest
@@ -71,8 +67,7 @@ import io.micronaut.http.client.HttpClient as ApiClient
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AttachmentScanIntegrationTest : TestPropertyProvider {
-    private val postgres = postgresContainer()
-    private val minio = MinIOContainer(MINIO_IMAGE)
+    private val database = TestPostgres.migratedDatabase()
 
     @Inject
     @field:Client("/")
@@ -108,34 +103,13 @@ class AttachmentScanIntegrationTest : TestPropertyProvider {
     }
 
     override fun getProperties(): Map<String, String> {
-        postgres.start()
-        minio.start()
-        postgres.connect().use { connection ->
-            migrate(connection)
-            seedP0Firm(connection, "Test Firm")
-        }
-        return mapOf(
-            "datasources.default.url" to postgres.jdbcUrl,
-            "datasources.default.username" to postgres.username,
-            "datasources.default.password" to postgres.password,
-            "storage.endpoint" to minio.s3URL,
-            "storage.region" to "tor1",
-            "storage.bucket" to BUCKET,
-            "storage.access-key-id" to minio.userName,
-            "storage.secret-access-key" to minio.password,
-            "storage.path-style" to "true",
-        )
+        database.connect().use { seedP0Firm(it, "Test Firm") }
+        return database.properties() + TestStorage.properties(BUCKET)
     }
 
     @BeforeAll
     fun createBucket() {
         s3.createBucket(CreateBucketRequest.builder().bucket(BUCKET).build())
-    }
-
-    @AfterAll
-    fun stop() {
-        minio.stop()
-        postgres.stop()
     }
 
     // Helpers
@@ -426,10 +400,6 @@ class AttachmentScanIntegrationTest : TestPropertyProvider {
     }
 
     private companion object {
-        val MINIO_IMAGE: DockerImageName =
-            DockerImageName
-                .parse("cgr.dev/chainguard/minio@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c")
-                .asCompatibleSubstituteFor("minio/minio")
         const val BUCKET = "scan-test"
         const val FILENAME = "Zebulon Testclient accident report.pdf"
         val PDF = "%PDF-1.4 synthetic test file".toByteArray()

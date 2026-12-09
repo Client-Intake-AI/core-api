@@ -15,14 +15,12 @@ import com.clientintake.coreapi.db.jooq.tables.references.AUDIT_LOG
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
 import com.clientintake.coreapi.db.jooq.tables.references.LAWYER_AUTHORIZATION
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
-import com.clientintake.coreapi.db.migrate
 import com.clientintake.coreapi.error.ErrorBody
 import com.clientintake.coreapi.error.ErrorResponse
 import com.clientintake.coreapi.error.FieldError
 import com.clientintake.coreapi.support.Fixtures
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.TestResponse
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
 import com.clientintake.coreapi.support.send
 import io.micronaut.http.HttpRequest
 import io.micronaut.http.client.HttpClient
@@ -33,7 +31,6 @@ import io.micronaut.test.extensions.junit5.annotation.MicronautTest
 import io.micronaut.test.support.TestPropertyProvider
 import jakarta.inject.Inject
 import org.jooq.DSLContext
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -41,7 +38,6 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.EnumSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.slf4j.LoggerFactory
 import java.time.OffsetDateTime
@@ -57,7 +53,7 @@ import java.util.UUID
 @MicronautTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class LawyerGatesIntegrationTest : TestPropertyProvider {
-    private val postgres = postgresContainer()
+    private val database = TestPostgres.migratedDatabase()
 
     @Inject
     @field:Client("/")
@@ -74,18 +70,7 @@ class LawyerGatesIntegrationTest : TestPropertyProvider {
 
     private val fixtures by lazy { Fixtures(dsl) }
 
-    override fun getProperties(): Map<String, String> {
-        postgres.start()
-        postgres.connect().use { migrate(it) }
-        return mapOf(
-            "datasources.default.url" to postgres.jdbcUrl,
-            "datasources.default.username" to postgres.username,
-            "datasources.default.password" to postgres.password,
-        )
-    }
-
-    @AfterAll
-    fun stop() = postgres.stop()
+    override fun getProperties(): Map<String, String> = database.properties()
 
     /** A firm with a signed-in lawyer (LSO number `12345A`) and one submission in [status] with [conflictStatus]. */
     private inner class Scenario(
@@ -138,8 +123,6 @@ class LawyerGatesIntegrationTest : TestPropertyProvider {
             token: String = "valid-$uid",
             id: UUID = submission,
         ) = client.send(HttpRequest.POST("/submissions/$id/authorize", body).bearerAuth(token))
-
-        fun staffToken(): String = "valid-" + UUID.randomUUID().toString().also { fixtures.staff(firm, it) }
 
         fun status() = row(SUBMISSION.STATUS)
 
@@ -266,17 +249,6 @@ class LawyerGatesIntegrationTest : TestPropertyProvider {
     // Resolve: failures write nothing
 
     @ParameterizedTest
-    @EnumSource(SubmissionStatus::class, names = ["CONFLICT_REVIEW"], mode = EnumSource.Mode.EXCLUDE)
-    fun `resolve outside conflict_review is 409 INVALID_STATE`(status: SubmissionStatus) {
-        val s = Scenario(status, ConflictStatus.REVIEW_NEEDED)
-        val match = s.match()
-
-        assertError(409, "INVALID_STATE", s.resolve(match))
-        assertEquals(null, s.matchRow(match).resolution)
-        assertEquals(0, s.eventCount())
-    }
-
-    @ParameterizedTest
     @ValueSource(strings = ["", "conflict", "NO_CONFLICT", "Jane Doe consented"])
     fun `resolve with a value that isn't a resolution is 422 and doesn't echo it`(value: String) {
         val s = Scenario(conflictStatus = ConflictStatus.REVIEW_NEEDED)
@@ -320,16 +292,6 @@ class LawyerGatesIntegrationTest : TestPropertyProvider {
     }
 
     @Test
-    fun `resolve on another firm's submission is 403`() {
-        val mine = Scenario()
-        val theirs = Scenario(conflictStatus = ConflictStatus.REVIEW_NEEDED)
-        val match = theirs.match()
-
-        assertError(403, "FORBIDDEN", mine.resolve(match, id = theirs.submission))
-        assertEquals(0, theirs.eventCount())
-    }
-
-    @Test
     fun `resolve on a superseded match is 409 INVALID_STATE`() {
         val s = Scenario(conflictStatus = ConflictStatus.CLEAR)
         val match = s.match(superseded = true)
@@ -337,28 +299,6 @@ class LawyerGatesIntegrationTest : TestPropertyProvider {
         assertError(409, "INVALID_STATE", s.resolve(match))
         assertEquals(null, s.matchRow(match).resolution)
         assertEquals(0, s.eventCount())
-    }
-
-    @Test
-    fun `staff get 403 on resolve`() {
-        val s = Scenario(conflictStatus = ConflictStatus.REVIEW_NEEDED)
-        val match = s.match()
-
-        assertError(403, "FORBIDDEN", s.resolve(match, token = s.staffToken()))
-        assertEquals(null, s.matchRow(match).resolution)
-        assertEquals(0, s.eventCount())
-    }
-
-    @Test
-    fun `after a decline, resolving any other match is 409 MATTER_DECLINED`() {
-        val s = Scenario(conflictStatus = ConflictStatus.REVIEW_NEEDED)
-        val first = s.match()
-        val second = s.match()
-        assertEquals(200, s.resolve(first, "decline").status)
-
-        assertError(409, "MATTER_DECLINED", s.resolve(second))
-        assertError(409, "MATTER_DECLINED", s.resolve(first, "consent"))
-        assertEquals(1, s.eventCount())
     }
 
     // Authorize: success
@@ -409,64 +349,7 @@ class LawyerGatesIntegrationTest : TestPropertyProvider {
         assertEquals(200, s.authorize("""{"lawyerName":"Test Lawyer","lsoNumber":" 12345A "}""").status)
     }
 
-    @Test
-    fun `resolving every match over HTTP then authorizing succeeds`() {
-        val s = Scenario(conflictStatus = ConflictStatus.REVIEW_NEEDED)
-        val first = s.match()
-        val second = s.match()
-        assertError(422, "PRECONDITION_FAILED", s.authorize())
-
-        s.resolve(first, "no-conflict")
-        s.resolve(second, "consent")
-
-        assertEquals(200, s.authorize().status)
-        assertEquals(AUTHORIZED, s.status())
-        assertEquals(3, s.eventCount())
-    }
-
     // Authorize: failures write nothing
-
-    @ParameterizedTest
-    @EnumSource(SubmissionStatus::class, names = ["CONFLICT_REVIEW"], mode = EnumSource.Mode.EXCLUDE)
-    fun `authorize outside conflict_review is 409 INVALID_STATE`(status: SubmissionStatus) {
-        val s = Scenario(status)
-
-        assertError(409, "INVALID_STATE", s.authorize())
-        assertEquals(status, s.status())
-        assertEquals(0, s.authorizations().size)
-        assertEquals(0, s.eventCount())
-    }
-
-    @ParameterizedTest
-    @EnumSource(ConflictStatus::class, names = ["PENDING", "FAILED"])
-    fun `authorize while the conflict check is pending or failed is 422`(conflictStatus: ConflictStatus) {
-        val s = Scenario(conflictStatus = conflictStatus)
-
-        assertError(
-            422,
-            "PRECONDITION_FAILED",
-            s.authorize(),
-            listOf(FieldError("conflictStatus", "the latest conflict check must have completed")),
-        )
-        assertEquals(0, s.authorizations().size)
-        assertEquals(0, s.eventCount())
-    }
-
-    @Test
-    fun `authorize while a match is unresolved is 422`() {
-        val s = Scenario(conflictStatus = ConflictStatus.REVIEW_NEEDED)
-        s.match(ConflictResolution.CONSENT)
-        s.match()
-
-        assertError(
-            422,
-            "PRECONDITION_FAILED",
-            s.authorize(),
-            listOf(FieldError("conflictMatches", "every conflict match must be resolved")),
-        )
-        assertEquals(CONFLICT_REVIEW, s.status())
-        assertEquals(0, s.eventCount())
-    }
 
     @Test
     fun `authorize without a name or LSO number is 422 for each`() {
@@ -486,50 +369,6 @@ class LawyerGatesIntegrationTest : TestPropertyProvider {
         )
         assertEquals(0, s.authorizations().size)
         assertEquals(0, s.eventCount())
-    }
-
-    @Test
-    fun `authorize with an LSO number that doesn't match the profile is 422 and doesn't echo it`() {
-        val s = Scenario()
-
-        val response = s.authorize("""{"lawyerName":"Test Lawyer","lsoNumber":"SECRET-99999Z"}""")
-
-        assertError(422, "PRECONDITION_FAILED", response, listOf(FieldError("lsoNumber", "must match the LSO number on your profile")))
-        assertFalse(response.body.contains("SECRET"), response.body)
-        assertEquals(0, s.authorizations().size)
-        assertEquals(0, s.eventCount())
-    }
-
-    @Test
-    fun `staff get 403 on authorize`() {
-        val s = Scenario()
-
-        assertError(403, "FORBIDDEN", s.authorize(token = s.staffToken()))
-        assertEquals(CONFLICT_REVIEW, s.status())
-        assertEquals(0, s.eventCount())
-    }
-
-    @Test
-    fun `authorize on another firm's submission is 403`() {
-        val mine = Scenario()
-        val theirs = Scenario()
-
-        assertError(403, "FORBIDDEN", mine.authorize(id = theirs.submission))
-        assertEquals(CONFLICT_REVIEW, theirs.status())
-        assertEquals(0, theirs.eventCount())
-    }
-
-    @Test
-    fun `after a decline, authorize is 409 MATTER_DECLINED`() {
-        val s = Scenario(conflictStatus = ConflictStatus.REVIEW_NEEDED)
-        val match = s.match()
-        s.resolve(match, "decline")
-        assertEquals(ConflictStatus.RESOLVED, s.conflictStatus())
-
-        assertError(409, "MATTER_DECLINED", s.authorize())
-        assertEquals(CONFLICT_REVIEW, s.status())
-        assertEquals(0, s.authorizations().size)
-        assertEquals(1, s.eventCount())
     }
 
     @Test

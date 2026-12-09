@@ -1,10 +1,8 @@
 package com.clientintake.coreapi.db
 
-import com.clientintake.coreapi.support.connect
-import com.clientintake.coreapi.support.postgresContainer
+import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.queryColumn
 import com.clientintake.coreapi.support.rollbackAll
-import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -14,11 +12,6 @@ import java.sql.Connection
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MigrationsIntegrationTest {
-    private val postgres = postgresContainer().apply { start() }
-
-    @AfterAll
-    fun stop() = postgres.stop()
-
     private val p0Tables =
         setOf(
             "firm",
@@ -37,7 +30,7 @@ class MigrationsIntegrationTest {
 
     @Test
     fun `migrations apply to an empty database, roll back to empty, and apply again`() {
-        postgres.connect().use { connection ->
+        TestPostgres.emptyDatabase().connect().use { connection ->
             migrate(connection)
             assertEquals(p0Tables, appTables(connection))
             assertEquals(14, enumTypes(connection).size)
@@ -57,8 +50,7 @@ class MigrationsIntegrationTest {
 
     @Test
     fun `migrating an up-to-date database changes nothing`() {
-        postgres.connect().use { connection ->
-            migrate(connection)
+        TestPostgres.migratedDatabase().connect().use { connection ->
             val applied = connection.queryColumn("SELECT count(*) FROM databasechangelog")
 
             migrate(connection)
