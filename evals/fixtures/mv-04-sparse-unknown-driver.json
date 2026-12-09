@@ -4,6 +4,7 @@
   "kind": "sparse",
   "clientName": "Bartholomew Oyelaran",
   "matterType": "pi_motor_vehicle",
+  "answersSchemaVersion": "1",
   "answers": {
     "opposingParties": [
       "The driver of the red sedan"

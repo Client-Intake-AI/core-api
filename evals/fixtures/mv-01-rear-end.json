@@ -4,6 +4,7 @@
   "kind": "complete",
   "clientName": "Ottilie Vandermeer",
   "matterType": "pi_motor_vehicle",
+  "answersSchemaVersion": "1",
   "answers": {
     "opposingParties": ["Bramwell Castellanos"],
     "othersInvolved": ["Quill Ridge Logistics Inc."],

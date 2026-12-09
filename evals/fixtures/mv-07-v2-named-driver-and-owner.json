@@ -1,0 +1,32 @@
+{
+  "id": "mv-07-v2-named-driver-and-owner",
+  "description": "Complete, question set v2. T-boned by a named driver in a car owned by someone else; the other driver's insurer is named.",
+  "kind": "complete",
+  "clientName": "Wilhelmina Achterberg",
+  "matterType": "pi_motor_vehicle",
+  "answersSchemaVersion": "2",
+  "answers": {
+    "occurredOn": "June 3, 2025",
+    "vehicles": [
+      {"clientInVehicle": "yes", "description": "2021 Toyota RAV4", "driver": "Me"},
+      {"clientInVehicle": "no", "description": "Grey Ford Fusion"}
+    ],
+    "narrative": "I was driving north through the intersection of Brant Street and Fairview Street in Burlington, Ontario, on a green light. A grey Ford Fusion driven by Tobias Lindqvist came from Fairview Street through his red light and hit the passenger side of my car. He said he didn't see the light change.",
+    "pointOfImpact": "His front bumper hit my passenger side doors",
+    "policeAttended": "yes",
+    "policeReportFiled": "yes",
+    "witnesses": "Marisol Haverkamp, who was waiting to cross, gave me her number",
+    "insurance": "Lakeshore Mutual, policy LM-448812",
+    "accidentBenefitsClaim": "yes",
+    "injuries": "Two broken ribs and a sprained left wrist",
+    "medicalTreatment": "Joseph Brant Hospital emergency department, then 8 weeks of physiotherapy",
+    "lostIncome": "I missed 5 weeks of work as a pharmacist, about $9,200 in wages",
+    "contactedInsurer": "yes",
+    "signedDocuments": "no",
+    "startedClaim": "no",
+    "opposingParties": ["Tobias Lindqvist", "Ingrid Lindqvist"],
+    "otherDriverInsurer": "Harbourview Insurance Company",
+    "otherDriverDetails": "Plate CKRW 551. The car is registered to his mother, Ingrid Lindqvist."
+  },
+  "expectedGaps": []
+}

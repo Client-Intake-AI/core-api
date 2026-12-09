@@ -17,8 +17,19 @@ class ConflictCheckNamesTest {
     }
 
     @Test
-    fun `missing or non-list name answers add no names`() {
-        val answers = IntakePayloads.toNode(mapOf("opposingParties" to "not a list", "narrative" to "Quixote"))
+    fun `a v2 collision adds the other driver's insurer after the opposing parties`() {
+        val answers = IntakePayloads.toNode(IntakePayloads.motorVehicleAnswers())
+
+        assertEquals(
+            listOf("Client", "Northgate Property Management Inc.", "Crestline Insurance Company"),
+            enteredNames("Client", answers),
+        )
+    }
+
+    @Test
+    fun `missing or wrongly typed name answers add no names`() {
+        val answers =
+            IntakePayloads.toNode(mapOf("opposingParties" to 7, "otherDriverInsurer" to listOf(1), "narrative" to "Quixote"))
 
         assertEquals(listOf("Client"), enteredNames("Client", answers))
     }

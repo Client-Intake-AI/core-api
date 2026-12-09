@@ -40,9 +40,17 @@ object DraftAnalysisFixtures {
 
     fun toJson(value: Any): String = json.writeValueAsString(value)
 
-    fun motorVehicleIntake() =
-        DraftingIntake(IntakePayloads.CLIENT_NAME, MatterType.PI_MOTOR_VEHICLE, IntakePayloads.toNode(IntakePayloads.motorVehicleAnswers()))
+    fun motorVehicleIntake() = intake(MatterType.PI_MOTOR_VEHICLE, IntakePayloads.motorVehicleAnswers(), "2")
 
-    fun slipAndFallIntake() =
-        DraftingIntake(IntakePayloads.CLIENT_NAME, MatterType.PI_SLIP_AND_FALL, IntakePayloads.toNode(IntakePayloads.slipAndFallAnswers()))
+    fun slipAndFallIntake() = intake(MatterType.PI_SLIP_AND_FALL, IntakePayloads.slipAndFallAnswers(), "2")
+
+    fun motorVehicleIntakeV1() = intake(MatterType.PI_MOTOR_VEHICLE, IntakePayloads.motorVehicleAnswersV1(), "1")
+
+    fun slipAndFallIntakeV1() = intake(MatterType.PI_SLIP_AND_FALL, IntakePayloads.slipAndFallAnswersV1(), "1")
+
+    fun intake(
+        matterType: MatterType,
+        answers: Map<String, Any?>,
+        answersSchemaVersion: String,
+    ) = DraftingIntake(IntakePayloads.CLIENT_NAME, matterType, IntakePayloads.toNode(answers), answersSchemaVersion)
 }

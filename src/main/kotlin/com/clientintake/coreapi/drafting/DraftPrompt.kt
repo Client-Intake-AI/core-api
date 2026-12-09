@@ -2,8 +2,8 @@ package com.clientintake.coreapi.drafting
 
 import com.clientintake.coreapi.db.jooq.enums.MatterType
 import com.clientintake.coreapi.intake.GroupListQuestion
-import com.clientintake.coreapi.intake.INTAKE_SCHEMAS
 import com.clientintake.coreapi.intake.Question
+import com.clientintake.coreapi.intake.questionSet
 import com.clientintake.coreapi.llm.LlmMessage
 import com.clientintake.coreapi.llm.LlmRole
 import io.micronaut.json.tree.JsonNode
@@ -23,8 +23,10 @@ const val PROMPT_VERSION = "3"
 class DraftingIntake(
     val clientName: String,
     val matterType: MatterType,
-    /** The submission's `answers`, as validated against the matter type's question set. */
+    /** The submission's `answers`, as validated against [answersSchemaVersion] of the matter type's question set. */
     val answers: JsonNode,
+    /** The submission's `answers_schema_version`: the answers are rendered in that version's question order. */
+    val answersSchemaVersion: String,
 ) {
     override fun toString() = "DraftingIntake(matterType=${matterType.literal})"
 }
@@ -75,10 +77,14 @@ private fun userMessage(
     template: MatterTemplate,
 ): String {
     val answers = intake.answers
-    val questions = INTAKE_SCHEMAS[intake.matterType]?.questions.orEmpty()
+    val questions = questionSet(intake.matterType, intake.answersSchemaVersion)?.questions.orEmpty()
     val otherQuestions = questions.filter { it.key !in PROTOTYPE_KEYS }
-    // Keys from another question-set version than the current one: still facts, so render them after the rest.
+    // Keys outside the submission's question set (none once validated): still facts, so render them after the rest.
     val unknownKeys = answers.entries().map { it.key }.filter { key -> questions.none { it.key == key } && key !in PROTOTYPE_KEYS }
+
+    // A prototype line the question set never asked (v2 dropped othersInvolved and outcomeSought) is left out, so
+    // the model isn't told "none stated" about something the client wasn't asked.
+    fun asked(key: String) = questions.any { it.key == key } || answers.get(key) != null
     return buildString {
         appendLine("STANDARD TEMPLATE for ${template.causesOfAction.joinToString(" / ")}:")
         appendLine("Elements: ${template.elements.joinToString("; ")}")
@@ -89,9 +95,9 @@ private fun userMessage(
         appendLine("CLIENT FACTS (use only these):")
         appendLine("Plaintiff: ${intake.clientName.trim()}")
         appendLine("Defendant(s): ${render(answers.get(DEFENDANTS)) ?: "[not stated]"}")
-        appendLine("Others involved: ${render(answers.get(OTHERS)) ?: "none stated"}")
+        if (asked(OTHERS)) appendLine("Others involved: ${render(answers.get(OTHERS)) ?: "none stated"}")
         appendLine("When it happened: ${render(answers.get(WHEN)) ?: "not stated"}")
-        appendLine("Outcome sought: ${render(answers.get(OUTCOME)) ?: "not stated"}")
+        if (asked(OUTCOME)) appendLine("Outcome sought: ${render(answers.get(OUTCOME)) ?: "not stated"}")
         otherQuestions.forEach { appendAnswer(it.key, answers.get(it.key), (it as? GroupListQuestion)?.questions) }
         unknownKeys.sorted().forEach { appendAnswer(it, answers.get(it), null) }
         appendLine("The client's account:")

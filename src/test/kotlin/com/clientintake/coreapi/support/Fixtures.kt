@@ -1,5 +1,6 @@
 package com.clientintake.coreapi.support
 
+import com.clientintake.coreapi.db.jooq.enums.AttachmentCategory
 import com.clientintake.coreapi.db.jooq.enums.ConflictMatchedOn
 import com.clientintake.coreapi.db.jooq.enums.ConflictRelationship
 import com.clientintake.coreapi.db.jooq.enums.ConflictRisk
@@ -96,6 +97,7 @@ class Fixtures(
     fun attachment(
         firmId: UUID,
         submissionId: UUID? = null,
+        category: AttachmentCategory = AttachmentCategory.MEDICAL,
     ): UUID =
         dsl
             .insertInto(ATTACHMENT)
@@ -105,6 +107,7 @@ class Fixtures(
             .set(ATTACHMENT.FILENAME, "report.pdf")
             .set(ATTACHMENT.MIME, "application/pdf")
             .set(ATTACHMENT.SIZE, 1024L)
+            .set(ATTACHMENT.CATEGORY, category)
             .returningResult(ATTACHMENT.ID)
             .fetchSingle()
             .value1()!!

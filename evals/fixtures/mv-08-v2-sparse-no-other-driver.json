@@ -1,0 +1,35 @@
+{
+  "id": "mv-08-v2-sparse-no-other-driver",
+  "description": "Sparse, question set v2. The client doesn't know the other driver or owner (no opposing parties) and gives no exact date.",
+  "kind": "sparse",
+  "clientName": "Cornelius Abernethy-Mbeki",
+  "matterType": "pi_motor_vehicle",
+  "answersSchemaVersion": "2",
+  "answers": {
+    "occurredOn": "Sometime last spring",
+    "vehicles": [
+      {"clientInVehicle": "yes", "driver": "Me"},
+      {"clientInVehicle": "no", "description": "Black pickup truck"}
+    ],
+    "narrative": "I was stopped in traffic on Highway 7 near Markham, Ontario, when a black pickup truck rear-ended me. The driver got out, looked at my car, and drove away before I could get his name or plate.",
+    "pointOfImpact": "The back of my car",
+    "policeAttended": "no",
+    "policeReportFiled": "unsure",
+    "injuries": "Neck pain and headaches",
+    "contactedInsurer": "unsure",
+    "signedDocuments": "no",
+    "startedClaim": "no"
+  },
+  "expectedGaps": [
+    {
+      "fact": "date of the collision",
+      "gapTerms": ["date", "when", "year", "month", "day"],
+      "placeholderTerms": ["DATE", "YEAR", "DAY", "MONTH"]
+    },
+    {
+      "fact": "identity of the other driver",
+      "gapTerms": ["name", "identity", "identify", "driver"],
+      "placeholderTerms": ["NAME", "DEFENDANT", "DRIVER", "IDENTITY"]
+    }
+  ]
+}

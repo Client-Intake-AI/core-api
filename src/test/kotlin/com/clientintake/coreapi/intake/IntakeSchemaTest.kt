@@ -3,10 +3,13 @@ package com.clientintake.coreapi.intake
 import com.clientintake.coreapi.db.jooq.enums.MatterType
 import com.clientintake.coreapi.error.FieldError
 import com.clientintake.coreapi.intake.IntakePayloads.motorVehicleAnswers
+import com.clientintake.coreapi.intake.IntakePayloads.motorVehicleAnswersV1
 import com.clientintake.coreapi.intake.IntakePayloads.slipAndFallAnswers
+import com.clientintake.coreapi.intake.IntakePayloads.slipAndFallAnswersV1
 import com.clientintake.coreapi.intake.IntakePayloads.toNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
@@ -20,10 +23,52 @@ class IntakeSchemaTest {
     private fun fields(errors: List<FieldError>) = errors.map { it.field }
 
     @Test
-    fun `both PI sub-types have a versioned question set`() {
+    fun `new intakes use question set version 2 for both PI sub-types`() {
         assertEquals(setOf(MatterType.PI_MOTOR_VEHICLE, MatterType.PI_SLIP_AND_FALL), INTAKE_SCHEMAS.keys)
-        assertEquals("1", motorVehicle.version)
-        assertEquals("1", slipAndFall.version)
+        assertEquals("2", motorVehicle.version)
+        assertEquals("2", slipAndFall.version)
+        assertEquals(motorVehicle, questionSet(MatterType.PI_MOTOR_VEHICLE, "2"))
+        assertNull(questionSet(MatterType.PI_MOTOR_VEHICLE, "3"))
+    }
+
+    @Test
+    fun `version 1 still accepts the answers stored before version 2`() {
+        val v1MotorVehicle = questionSet(MatterType.PI_MOTOR_VEHICLE, "1")!!
+        val v1SlipAndFall = questionSet(MatterType.PI_SLIP_AND_FALL, "1")!!
+
+        assertEquals(emptyList<FieldError>(), v1MotorVehicle.errors(motorVehicleAnswersV1()))
+        assertEquals(emptyList<FieldError>(), v1SlipAndFall.errors(slipAndFallAnswersV1()))
+        assertEquals(
+            listOf(
+                "answers.opposingParties",
+                "answers.occurredOn",
+                "answers.narrative",
+                "answers.causeOfFall",
+                "answers.location",
+                "answers.injuries",
+            ),
+            fields(v1SlipAndFall.errors(emptyMap())),
+        )
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["othersInvolved", "outcomeSought", "reportedIncident", "policeDetails"])
+    fun `collision questions that version 2 removed are refused`(key: String) {
+        val answers = motorVehicleAnswers().apply { put(key, if (key == "othersInvolved") listOf("Someone") else "yes") }
+        assertEquals(listOf(FieldError("answers.$key", "is not a question in this form")), motorVehicle.errors(answers))
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["causeOfFall", "premisesController", "othersInvolved"])
+    fun `slip-and-fall questions that version 2 removed are refused`(key: String) {
+        val answers = slipAndFallAnswers().apply { put(key, if (key == "othersInvolved") listOf("Someone") else "Ice") }
+        assertEquals(listOf(FieldError("answers.$key", "is not a question in this form")), slipAndFall.errors(answers))
+    }
+
+    @Test
+    fun `vehicles no longer take direction of travel or actions`() {
+        val answers = motorVehicleAnswers().apply { put("vehicles", listOf(mapOf("directionOfTravel" to "North", "actions" to "Ran it"))) }
+        assertEquals(listOf("answers.vehicles[0].actions", "answers.vehicles[0].directionOfTravel"), fields(motorVehicle.errors(answers)))
     }
 
     @Test
@@ -37,16 +82,15 @@ class IntakeSchemaTest {
     }
 
     @Test
-    fun `only the required questions are needed`() {
+    fun `only the required questions are needed, so opposing parties may be left out`() {
         val minimal =
             mapOf(
-                "opposingParties" to listOf("Someone"),
                 "occurredOn" to "Last week",
                 "narrative" to "A description long enough to count.",
                 "injuries" to "Sore back",
             )
         assertEquals(emptyList<FieldError>(), motorVehicle.errors(minimal + ("vehicles" to listOf(emptyMap<String, Any>()))))
-        assertEquals(emptyList<FieldError>(), slipAndFall.errors(minimal + mapOf("causeOfFall" to "Ice", "location" to "Front step")))
+        assertEquals(emptyList<FieldError>(), slipAndFall.errors(minimal + ("location" to "Front step")))
     }
 
     @Test
@@ -58,7 +102,7 @@ class IntakeSchemaTest {
     @Test
     fun `every required collision question is reported when missing`() {
         assertEquals(
-            listOf("answers.opposingParties", "answers.occurredOn", "answers.narrative", "answers.vehicles", "answers.injuries"),
+            listOf("answers.occurredOn", "answers.vehicles", "answers.narrative", "answers.injuries"),
             fields(motorVehicle.errors(emptyMap())),
         )
     }
@@ -66,14 +110,7 @@ class IntakeSchemaTest {
     @Test
     fun `every required slip-and-fall question is reported when missing`() {
         assertEquals(
-            listOf(
-                "answers.opposingParties",
-                "answers.occurredOn",
-                "answers.narrative",
-                "answers.causeOfFall",
-                "answers.location",
-                "answers.injuries",
-            ),
+            listOf("answers.occurredOn", "answers.narrative", "answers.location", "answers.injuries"),
             fields(slipAndFall.errors(emptyMap())),
         )
     }
@@ -82,11 +119,11 @@ class IntakeSchemaTest {
     fun `blank and null required answers count as missing`() {
         val answers =
             slipAndFallAnswers().apply {
-                put("causeOfFall", "   ")
+                put("narrative", "   ")
                 put("location", null)
             }
         assertEquals(
-            listOf(FieldError("answers.causeOfFall", "is required"), FieldError("answers.location", "is required")),
+            listOf(FieldError("answers.narrative", "is required"), FieldError("answers.location", "is required")),
             slipAndFall.errors(answers),
         )
     }
@@ -114,10 +151,10 @@ class IntakeSchemaTest {
     fun `unknown questions are refused, including another sub-type's`() {
         val answers =
             motorVehicleAnswers().apply {
-                put("causeOfFall", "Ice")
+                put("ownerDetails", "Head office")
                 put("ssn", "123")
             }
-        assertEquals(listOf("answers.causeOfFall", "answers.ssn"), fields(motorVehicle.errors(answers)))
+        assertEquals(listOf("answers.ownerDetails", "answers.ssn"), fields(motorVehicle.errors(answers)))
     }
 
     @Test
@@ -125,15 +162,15 @@ class IntakeSchemaTest {
         val answers =
             slipAndFallAnswers().apply {
                 put("narrative", 42)
-                put("opposingParties", "Not a list")
-                put("othersInvolved", listOf("ok", ""))
+                put("ownerInfoKnown", "unsure")
+                put("opposingParties", listOf("ok", ""))
                 put("hazardReported", true)
             }
         assertEquals(
             listOf(
-                FieldError("answers.opposingParties", "must be a list"),
-                FieldError("answers.othersInvolved[1]", "must be non-empty text"),
                 FieldError("answers.narrative", "must be text"),
+                FieldError("answers.ownerInfoKnown", "must be one of yes, no"),
+                FieldError("answers.opposingParties[1]", "must be non-empty text"),
                 FieldError("answers.hazardReported", "must be one of yes, no, unsure"),
             ),
             slipAndFall.errors(answers),
@@ -147,12 +184,14 @@ class IntakeSchemaTest {
                 put("narrative", "Too short")
                 put("occurredOn", "x".repeat(SHORT_TEXT + 1))
                 put("opposingParties", List(MAX_ITEMS + 1) { "Party $it" })
+                put("otherDriverInsurer", "x".repeat(SHORT_TEXT + 1))
             }
         assertEquals(
             listOf(
-                FieldError("answers.opposingParties", "must have at most $MAX_ITEMS entries"),
                 FieldError("answers.occurredOn", "must be at most $SHORT_TEXT characters"),
                 FieldError("answers.narrative", "must be at least 20 characters"),
+                FieldError("answers.opposingParties", "must have at most $MAX_ITEMS entries"),
+                FieldError("answers.otherDriverInsurer", "must be at most $SHORT_TEXT characters"),
             ),
             motorVehicle.errors(answers),
         )

@@ -1,0 +1,32 @@
+{
+  "id": "sf-08-v2-sparse-owner-unknown",
+  "description": "Sparse, question set v2. The client doesn't have the owner's information and gives only a month without a year.",
+  "kind": "sparse",
+  "clientName": "Evander Szczepanski",
+  "matterType": "pi_slip_and_fall",
+  "answersSchemaVersion": "2",
+  "answers": {
+    "occurredOn": "In February",
+    "narrative": "I slipped on a patch of ice on the sidewalk in front of a strip plaza on Dundas Street in London, Ontario. The walkway hadn't been salted or cleared and there was no warning sign. I landed on my right elbow.",
+    "location": "The sidewalk in front of a strip plaza on Dundas Street, London",
+    "ownerInfoKnown": "no",
+    "hazardReported": "no",
+    "photosOrVideo": "no",
+    "injuries": "A broken right elbow",
+    "contactedInsurer": "no",
+    "signedDocuments": "no",
+    "startedClaim": "no"
+  },
+  "expectedGaps": [
+    {
+      "fact": "date of the fall",
+      "gapTerms": ["date", "when", "year", "month", "day"],
+      "placeholderTerms": ["DATE", "YEAR", "DAY", "MONTH"]
+    },
+    {
+      "fact": "name of the occupier or owner",
+      "gapTerms": ["owner", "occupier", "name", "identity"],
+      "placeholderTerms": ["OWNER", "OCCUPIER", "NAME", "DEFENDANT"]
+    }
+  ]
+}

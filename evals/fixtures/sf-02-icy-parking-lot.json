@@ -4,6 +4,7 @@
   "kind": "complete",
   "clientName": "Anselm Rautenbach",
   "matterType": "pi_slip_and_fall",
+  "answersSchemaVersion": "1",
   "answers": {
     "opposingParties": ["Maplecrest Plaza Holdings Ltd.", "Northern Edge Snow Services Inc."],
     "occurredOn": "February 6, 2025, around 8 a.m.",

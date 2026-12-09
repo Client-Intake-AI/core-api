@@ -38,6 +38,7 @@ private class DraftJobInput(
     val clientName: String,
     val matterType: MatterType,
     val answers: JsonNode,
+    val answersSchemaVersion: String,
     val placeOfTrial: String,
     val simplified: Boolean,
 ) {
@@ -85,7 +86,8 @@ class DraftGeneration(
             }
         val result =
             try {
-                generator.generateDraftAnalysis(DraftingIntake(input.clientName, input.matterType, input.answers), template)
+                val intake = DraftingIntake(input.clientName, input.matterType, input.answers, input.answersSchemaVersion)
+                generator.generateDraftAnalysis(intake, template)
             } catch (e: LlmException) {
                 throw JobFailedException(e.error.code.uppercase())
             }
@@ -135,6 +137,7 @@ class DraftGeneration(
                         SUBMISSION.CLIENT_NAME,
                         SUBMISSION.MATTER_TYPE,
                         SUBMISSION.ANSWERS,
+                        SUBMISSION.ANSWERS_SCHEMA_VERSION,
                     ).from(DRAFT)
                     .join(SUBMISSION)
                     .on(SUBMISSION.ID.eq(DRAFT.SUBMISSION_ID))
@@ -153,6 +156,7 @@ class DraftGeneration(
                 clientName = row[SUBMISSION.CLIENT_NAME]!!,
                 matterType = row[SUBMISSION.MATTER_TYPE]!!,
                 answers = jsonMapper.readValue(row[SUBMISSION.ANSWERS]!!.data(), JsonNode::class.java)!!,
+                answersSchemaVersion = row[SUBMISSION.ANSWERS_SCHEMA_VERSION]!!,
                 placeOfTrial = row[DRAFT.PLACE_OF_TRIAL].orEmpty(),
                 simplified = row[DRAFT.SIMPLIFIED]!!,
             )

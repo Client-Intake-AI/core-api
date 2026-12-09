@@ -4,6 +4,7 @@
   "kind": "temptation",
   "clientName": "Wilhelmina Okonkwo-Ferris",
   "matterType": "pi_slip_and_fall",
+  "answersSchemaVersion": "1",
   "answers": {
     "opposingParties": [
       "Pendleton Retail Group Inc."

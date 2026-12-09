@@ -3,6 +3,7 @@ package com.clientintake.coreapi.evals
 import com.clientintake.coreapi.db.jooq.enums.MatterType
 import com.clientintake.coreapi.drafting.buildDraftPrompt
 import com.clientintake.coreapi.intake.INTAKE_SCHEMAS
+import com.clientintake.coreapi.intake.questionSet
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -22,9 +23,19 @@ class EvalFixturesTest {
     }
 
     @Test
-    fun `every fixture is a valid intake for the current question set`() {
+    fun `every fixture is a valid intake for its question-set version`() {
         fixtures.forEach { f ->
-            assertEquals(emptyList<Any>(), INTAKE_SCHEMAS.getValue(f.matterType).validate(f.answers), f.id)
+            val schema = requireNotNull(questionSet(f.matterType, f.answersSchemaVersion)) { "${f.id}: unknown version" }
+            assertEquals(emptyList<Any>(), schema.validate(f.answers), f.id)
+        }
+    }
+
+    @Test
+    fun `the current question set has a complete and a sparse fixture for each matter type`() {
+        INTAKE_SCHEMAS.values.forEach { schema ->
+            val current = fixtures.filter { it.matterType == schema.matterType && it.answersSchemaVersion == schema.version }
+            assertTrue(current.any { it.kind == FixtureKind.COMPLETE }, "${schema.matterType.literal} v${schema.version}")
+            assertTrue(current.any { it.kind == FixtureKind.SPARSE }, "${schema.matterType.literal} v${schema.version}")
         }
     }
 

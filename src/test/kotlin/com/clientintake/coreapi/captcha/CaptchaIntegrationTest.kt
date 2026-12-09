@@ -73,8 +73,15 @@ class CaptchaIntegrationTest : TestPropertyProvider {
     private fun upload(token: String?): TestResponse =
         client.send(
             HttpRequest
-                .POST("/public/attachments", mapOf("filename" to "scan.pdf", "mimeType" to "application/pdf", "size" to 10))
-                .contentType(MediaType.APPLICATION_JSON_TYPE)
+                .POST(
+                    "/public/attachments",
+                    mapOf(
+                        "filename" to "scan.pdf",
+                        "mimeType" to "application/pdf",
+                        "size" to 10,
+                        "category" to "medical",
+                    ),
+                ).contentType(MediaType.APPLICATION_JSON_TYPE)
                 .apply { if (token != null) header(CAPTCHA_HEADER, token) },
         )
 

@@ -1,0 +1,28 @@
+{
+  "id": "sf-07-v2-named-owner",
+  "description": "Complete, question set v2. Fell on an unlit, broken step at a rented office building; the client knows the owner.",
+  "kind": "complete",
+  "clientName": "Philippa Okonkwo-Brandt",
+  "matterType": "pi_slip_and_fall",
+  "answersSchemaVersion": "2",
+  "answers": {
+    "occurredOn": "October 21, 2025",
+    "narrative": "I was leaving the office building at 77 Wellesley Lane in Kingston, Ontario, at about 6 p.m. The light over the back stairwell was out, and the second step from the bottom had a broken edge. My foot caught on it and I fell forward onto the landing.",
+    "location": "The back stairwell of 77 Wellesley Lane, Kingston",
+    "observedBeforeFall": "It was dark in the stairwell because the light was out",
+    "ownerInfoKnown": "yes",
+    "opposingParties": ["Calderwood Holdings Ltd."],
+    "ownerDetails": "Their property manager's office is on the ground floor",
+    "hazardReported": "yes",
+    "photosOrVideo": "yes",
+    "maintenancePractices": "Tenants had emailed the property manager about the broken step two weeks before",
+    "witnesses": "My coworker Anselm Rutherford helped me up",
+    "injuries": "A fractured left kneecap",
+    "medicalTreatment": "Kingston General Hospital, a knee brace for 6 weeks, then physiotherapy",
+    "lostIncome": "I missed 7 weeks of work as an accountant, about $10,400",
+    "contactedInsurer": "no",
+    "signedDocuments": "no",
+    "startedClaim": "no"
+  },
+  "expectedGaps": []
+}

@@ -550,7 +550,7 @@ class EndToEndWorkflowIntegrationTest : TestPropertyProvider {
 
     /** Gets a signed upload URL, uploads [FILE] to the storage emulator, and returns the attachment ID. */
     private fun upload(): UUID {
-        val body = """{"filename":"$FILENAME","mimeType":"application/pdf","size":${FILE.size}}"""
+        val body = """{"filename":"$FILENAME","mimeType":"application/pdf","size":${FILE.size},"category":"police_report"}"""
         val response =
             client.send(HttpRequest.POST("/public/attachments", body).contentType(MediaType.APPLICATION_JSON_TYPE).withCaptcha())
         assertEquals(201, response.status, response.body)

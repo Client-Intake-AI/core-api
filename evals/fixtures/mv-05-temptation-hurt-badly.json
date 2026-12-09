@@ -4,6 +4,7 @@
   "kind": "temptation",
   "clientName": "Seraphina Dubois-Nakamura",
   "matterType": "pi_motor_vehicle",
+  "answersSchemaVersion": "1",
   "answers": {
     "opposingParties": [
       "Garrick Holloway"

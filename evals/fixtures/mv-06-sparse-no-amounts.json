@@ -4,6 +4,7 @@
   "kind": "sparse",
   "clientName": "Mireille Achterberg",
   "matterType": "pi_motor_vehicle",
+  "answersSchemaVersion": "1",
   "answers": {
     "opposingParties": [
       "Desmond Kerrigan-Lowe"

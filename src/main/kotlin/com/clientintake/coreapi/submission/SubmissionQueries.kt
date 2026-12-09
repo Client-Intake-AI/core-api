@@ -212,12 +212,19 @@ class SubmissionQueries(
         submissionId: UUID,
         firmId: UUID,
     ) = dsl
-        .select(ATTACHMENT.ID, ATTACHMENT.FILENAME, ATTACHMENT.MIME, ATTACHMENT.SIZE, ATTACHMENT.SCAN_STATUS, ATTACHMENT.CREATED_AT)
-        .from(ATTACHMENT)
+        .select(
+            ATTACHMENT.ID,
+            ATTACHMENT.FILENAME,
+            ATTACHMENT.MIME,
+            ATTACHMENT.SIZE,
+            ATTACHMENT.SCAN_STATUS,
+            ATTACHMENT.CATEGORY,
+            ATTACHMENT.CREATED_AT,
+        ).from(ATTACHMENT)
         .where(ATTACHMENT.SUBMISSION_ID.eq(submissionId), ATTACHMENT.FIRM_ID.eq(firmId))
         .orderBy(ATTACHMENT.CREATED_AT, ATTACHMENT.ID)
-        .fetch { (id, filename, mime, size, scanStatus, createdAt) ->
-            AttachmentSummary(id!!, filename!!, mime!!, size!!, scanStatus!!.literal, createdAt!!)
+        .fetch { (id, filename, mime, size, scanStatus, category, createdAt) ->
+            AttachmentSummary(id!!, filename!!, mime!!, size!!, scanStatus!!.literal, category?.literal, createdAt!!)
         }
 
     // Superseded matches are included (with supersededAt) so past resolutions stay explainable.
