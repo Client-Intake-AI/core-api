@@ -23,24 +23,48 @@ private fun factWords(text: String): Set<String> =
 internal fun gapPlaceholder(gap: String) = "[FACT TO OBTAIN: ${gap.replace("[", "").replace("]", "").trim()}]"
 
 /**
- * The gaps with no placeholder of their own in [pleadingTexts], each as an added placeholder ([gapPlaceholder]).
+ * The gaps with no placeholder of their own in [pleadingTexts] (relief items and material-fact paragraphs), each as an
+ * added placeholder ([gapPlaceholder]).
  *
- * A gap counts as placed when one placeholder holds every word that identifies it (4+ characters, boilerplate such as
- * "confirmed" ignored): `[DATE OF THE COLLISION TO BE CONFIRMED]` places "Date of the collision", but
- * `[DATE TO BE CONFIRMED]` doesn't, because it doesn't say which date. The rule errs towards adding a placeholder: a
- * redundant one costs the lawyer a deletion, a missing one could hide a fact still to obtain.
+ * A gap counts as placed when a placeholder names it: every word that identifies the gap (4+ characters, boilerplate
+ * such as "confirmed" ignored) is either in one placeholder, as `[DATE OF THE COLLISION TO BE CONFIRMED]` places
+ * "Date of the collision", or in an item holding a single placeholder that shares at least one of those words, as
+ * `General damages for personal injury [AMOUNT TO BE CONFIRMED]` places "Amount of general damages for personal
+ * injury". `On [DATE TO BE CONFIRMED], the vehicles collided.` doesn't place "Date of the surgery": nothing says which
+ * date. In an item with two or more placeholders, only each placeholder's own words count, so one can't be read as
+ * covering a fact the item names next to another. The rule errs towards adding a placeholder: a redundant one costs
+ * the lawyer a deletion, a missing one could hide a fact still to obtain.
  */
 internal fun unplacedGapPlaceholders(
     gaps: List<String>,
     pleadingTexts: List<String>,
 ): List<String> {
-    val placeholders = pleadingTexts.flatMap { text -> PLACEHOLDER.findAll(text).map { factWords(it.value) } }
+    val places = pleadingTexts.flatMap(::placeholderPlaces)
     return gaps
         .filter { it.isNotBlank() }
         .filter { gap ->
             val words = factWords(gap)
-            words.isEmpty() || placeholders.none { it.containsAll(words) }
+            words.isEmpty() || places.none { it.names(words) }
         }.map(::gapPlaceholder)
+}
+
+/** A placeholder's own words, and the words of the item around it that may name the fact with it. */
+private class PlaceholderPlace(
+    val placeholderWords: Set<String>,
+    val itemWords: Set<String>,
+) {
+    fun names(gapWords: Set<String>) =
+        placeholderWords.containsAll(gapWords) || (placeholderWords.any { it in gapWords } && itemWords.containsAll(gapWords))
+}
+
+/** The placeholders in one relief item or material-fact paragraph. Item words count only when it has one placeholder. */
+private fun placeholderPlaces(text: String): List<PlaceholderPlace> {
+    val placeholders = PLACEHOLDER.findAll(text).map { factWords(it.value) }.toList()
+    return if (placeholders.size == 1) {
+        listOf(PlaceholderPlace(placeholders.single(), factWords(text)))
+    } else {
+        placeholders.map { PlaceholderPlace(it, it) }
+    }
 }
 
 /** The opposing parties the client named (`answers.opposingParties`), the defendants of the claim. */
