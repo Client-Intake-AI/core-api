@@ -1,0 +1,7 @@
+Name,Entity type,Relationship,File number / matter,Matter status,Date opened,Date closed,Responsible lawyer,Also known as,Notes,Internal ref
+Northgate Property Management Inc.,Organization,Adverse party,F-100,Open,2024-01-15,,A. Lawyer,Northgate PM; NPM,Landlord,X1
+Jane Q. Sample,individual,CURRENT CLIENT,12345,closed,2023-02-01,2024-03-31,B. Counsel,,,X2
+"Riverside Holdings, Ltd.",Organization,Related party,,,,,," Riverside ; RH Group;","Note with ""quotes""
+and a line break",X3
+
+Pat Example,,former_client,F-200,,,,,,,X5

@@ -26,6 +26,7 @@ class MigrationsIntegrationTest {
             "certification",
             "audit_log",
             "job",
+            "conflict_import_preview",
         )
 
     @Test

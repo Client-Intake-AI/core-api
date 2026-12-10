@@ -169,7 +169,20 @@ Built in PRI-13 (`auth/`).
 - Resolve (PRI-28) recomputes `conflict_status` the same way; see "Conflict resolution and authorization".
 - `recheckNeeded` (`recheckNeeded()` in `ConflictCheck.kt`) is on `SubmissionSummary` and `SubmissionDetail`: true when `conflict_checked_at < firm.conflict_list_updated_at` and no check is pending. Never checked is false.
 - Tests: `ConflictCheckIntegrationTest` runs the handler directly (`conflictCheck.handle(Job(...))`) or through a `JobWorker` with short timings. A worker started in a test also runs any pending `conflict_check` jobs left by earlier tests.
-- The Excel import (PRI-24) should reuse `applyConflictRecordBody`'s rules (or `ConflictRecordValues`) so imported and hand-entered rows validate the same way.
+
+## Conflict import
+
+`conflicts/ConflictImport.kt`, `ConflictImportFile.kt`, `ConflictImportTemplate.kt`, `ConflictImportController.kt` (PRI-24, F13, LLD §8.5): add or update many entries from a spreadsheet. Import needs `CONFLICT_LIST_EDITOR_ROLES`; the template, any firm user.
+
+- `GET /conflicts/template`: an .xlsx with the `ImportColumn` headers (LLD §8.5 names, in order), one synthetic example row (`TEMPLATE_EXAMPLE`), and dropdowns of the choice labels ("Current client", from `choiceLabel`) on Entity type, Relationship, and Matter status. Columns are text-formatted so typed dates stay YYYY-MM-DD.
+- `POST /conflicts/import?mode=preview|commit`, multipart: `file` (.xlsx first sheet, or UTF-8 .csv, chosen by extension) and, to commit, `previewToken`. Both return `ConflictImportResponse`: every non-blank row (`row` = spreadsheet row number, header is row 1) with `outcome` `add`/`update`/`unchanged`/`error`, `changedFields` for updates, `errors` (`field` = column header) for errors, and a `summary`.
+- Parsing (`parseImportFile`): headers match ignoring case and spaces; unknown columns are ignored; a missing required column (Name, Relationship), a repeated column, an unreadable file, no rows, or more than `CONFLICT_IMPORT_MAX_ROWS` rows is 422 `INVALID_FILE` for the whole file. xlsx cells are read as their .csv text (date cells as YYYY-MM-DD, numbers as displayed), so both formats give the same rows. Choice cells take labels or literals, any case. Aliases split on `;`.
+- Rows are validated by `applyConflictRecordBody` (`toRecordBody` + `validateRow`), so imported and hand-entered entries follow the same rules. A column absent from the file keeps the entry's value; a blank cell clears it.
+- `planImport` (pure) matches rows to **active** entries on the `conflict_record_active_key` key: `normalizeName(name)`, relationship, file number as entered (trimmed). Match with different values: `update`; same: `unchanged`; none: `add`. A later row with the same key as an earlier one is an `error`. Deleted entries are never matched or touched; an import never deletes.
+- Preview writes nothing to the list. It stores a `conflict_import_preview` row (no client data: firm, user, file SHA-256, `list_version` = `firm.conflict_list_updated_at`, `expires_at` after `CONFLICT_IMPORT_PREVIEW_TTL`); its ID is the token. Commit re-sends the same file and, with the preview locked, checks: firm (404/403), same user (403), not committed (409 `PREVIEW_USED`), not expired (409 `PREVIEW_EXPIRED`), same file hash (422 `VALIDATION_FAILED` on `file`), list unchanged with the firm row locked `FOR UPDATE` (409 `LIST_CHANGED`). Re-planning the same file against the same list then gives exactly the preview.
+- Commit, in one transaction: one `conflict_import` row (added, updated, failed counts; filename stored, never logged or returned), adds and updates stamped with `import_id`, the preview marked with `import_id`, one `conflict_import_committed` event (entity `conflict_import`, metadata `rowsAdded`, `rowsUpdated`, `rowsFailed`; no per-entry events). It moves `conflict_list_updated_at` only when an entry was added or updated, so a no-op re-import doesn't mark checks "re-check needed".
+- Limits: `CONFLICT_IMPORT_MAX_FILE_SIZE` is the server's multipart limit (`micronaut.server.multipart.max-file-size`; a larger file is 413 `REQUEST_ENTITY_TOO_LARGE`), `CONFLICT_IMPORT_MAX_ROWS`, `CONFLICT_IMPORT_PREVIEW_TTL`. Preview rows are never cleaned up (they hold no client data).
+- Tests: fixtures in `src/test/resources/conflicts/import/` are .csv; `ImportFixtures.xlsx` builds each one's .xlsx twin with Excel-typed cells (dates, numbers), so every case runs through both readers. `ConflictImportPlanTest` (pure), `ConflictImportTemplateTest`, `ConflictImportIntegrationTest` (HTTP, multipart). After a template change, open it in LibreOffice (`debian:bookworm-slim` + `libreoffice-calc-nogui`; the alpine build crashes under emulation).
 
 ## Public intake
 
@@ -388,7 +401,7 @@ Flag these in the PR if a ticket runs into them:
 
 - Whether decline is allowed after authorization — PRI-18
 - HEIC uploads — PRI-23
-- Who can edit the conflict list — PRI-19
+- Who can edit the conflict list (and import) — PRI-19, PRI-24
 - Rule 76 simplified-procedure default — PRI-10, PRI-29 (`POST /draft` requires the lawyer to send `simplified`; no default until decided)
 - Form 14A notice text: ported from the prototype, pending counsel review — PRI-10
 - PDF output in addition to DOCX — PRI-31

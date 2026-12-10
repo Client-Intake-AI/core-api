@@ -146,7 +146,7 @@ class ConflictList(
         return rejectingDuplicates {
             dsl.transactionResult { cfg ->
                 val tx = DSL.using(cfg)
-                touchList(tx, user.firmId)
+                touchConflictList(tx, user.firmId)
                 val row =
                     tx
                         .insertInto(CONFLICT_RECORD)
@@ -179,7 +179,7 @@ class ConflictList(
                 val after = applyConflictRecordBody(body, before)
                 val changed = after.changedFrom(before)
                 if (changed.isEmpty()) return@transactionResult row.toView()
-                touchList(tx, user.firmId)
+                touchConflictList(tx, user.firmId)
                 val updated =
                     tx
                         .update(CONFLICT_RECORD)
@@ -205,7 +205,7 @@ class ConflictList(
             val tx = DSL.using(cfg)
             val row = lockFirmOwned(tx, id, user)
             if (row.deletedAt != null) return@transaction
-            touchList(tx, user.firmId)
+            touchConflictList(tx, user.firmId)
             tx
                 .update(CONFLICT_RECORD)
                 .set(CONFLICT_RECORD.DELETED_AT, DSL.currentOffsetDateTime())
@@ -245,22 +245,6 @@ class ConflictList(
         return row!!
     }
 
-    /**
-     * Moves the firm's `conflict_list_updated_at` (F11 "re-check needed"). Called before the entry is written, so the
-     * firm row stays locked until commit: a conflict check that locks it `FOR SHARE` before reading the list (PRI-25)
-     * either sees this change or ran before this timestamp. `clock_timestamp()` is read after any wait for that lock.
-     */
-    private fun touchList(
-        tx: DSLContext,
-        firmId: UUID,
-    ) {
-        tx
-            .update(FIRM)
-            .set(FIRM.CONFLICT_LIST_UPDATED_AT, DSL.field("clock_timestamp()", OffsetDateTime::class.java))
-            .where(FIRM.ID.eq(firmId))
-            .execute()
-    }
-
     /** One event per change, with the changed fields' names (never their values). */
     private fun audit(
         tx: DSLContext,
@@ -286,6 +270,23 @@ class ConflictList(
                 "An active conflict entry with the same name, relationship, and file number already exists",
             )
         }
+}
+
+/**
+ * Moves the firm's `conflict_list_updated_at` (F11 "re-check needed"). Called before the entry is written, so the
+ * firm row stays locked until commit: a conflict check that locks it `FOR SHARE` before reading the list (PRI-25)
+ * either sees this change or ran before this timestamp. `clock_timestamp()` is read after any wait for that lock.
+ * Also used by the import (PRI-24).
+ */
+internal fun touchConflictList(
+    tx: DSLContext,
+    firmId: UUID,
+) {
+    tx
+        .update(FIRM)
+        .set(FIRM.CONFLICT_LIST_UPDATED_AT, DSL.field("clock_timestamp()", OffsetDateTime::class.java))
+        .where(FIRM.ID.eq(firmId))
+        .execute()
 }
 
 /**
@@ -337,7 +338,7 @@ private fun searchCondition(term: String): Condition {
 }
 
 /** Column values for [values], with the normalized name the matcher compares (and the duplicate key uses). */
-private fun ConflictRecordValues.columns(): Map<Field<*>, Any?> =
+internal fun ConflictRecordValues.columns(): Map<Field<*>, Any?> =
     mapOf(
         CONFLICT_RECORD.NAME to name!!,
         CONFLICT_RECORD.NORMALIZED_NAME to normalizeName(name),
@@ -352,7 +353,7 @@ private fun ConflictRecordValues.columns(): Map<Field<*>, Any?> =
         CONFLICT_RECORD.NOTES to notes,
     )
 
-private fun ConflictRecordRecord.toValues() =
+internal fun ConflictRecordRecord.toValues() =
     ConflictRecordValues(
         name = name,
         entityType = entityType,
