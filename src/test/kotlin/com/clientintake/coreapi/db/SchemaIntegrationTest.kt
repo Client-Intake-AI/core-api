@@ -60,6 +60,7 @@ class SchemaIntegrationTest {
                 "disclaimer_acknowledged_at status conflict_status conflict_checked_at? assigned_to? created_at decline_reason?",
             "attachment" to "id firm_id submission_id? storage_key filename mime size scan_status created_at category?",
             "conflict_import" to "id firm_id uploaded_by filename rows_added rows_updated rows_failed created_at",
+            "conflict_import_preview" to "id firm_id uploaded_by file_sha256 list_version? expires_at import_id? created_at",
             "conflict_record" to
                 "id firm_id name normalized_name entity_type? relationship file_number? matter_status? date_opened? " +
                 "date_closed? responsible_lawyer? aliases notes? created_by updated_by? import_id? created_at " +
@@ -107,6 +108,9 @@ class SchemaIntegrationTest {
                 "attachment.submission_id -> submission",
                 "conflict_import.firm_id -> firm",
                 "conflict_import.uploaded_by -> app_user",
+                "conflict_import_preview.firm_id -> firm",
+                "conflict_import_preview.uploaded_by -> app_user",
+                "conflict_import_preview.import_id -> conflict_import",
                 "conflict_record.firm_id -> firm",
                 "conflict_record.created_by -> app_user",
                 "conflict_record.updated_by -> app_user",

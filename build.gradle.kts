@@ -35,6 +35,8 @@ dependencies {
     implementation("com.google.firebase:firebase-admin:9.9.0")
     implementation("com.networknt:json-schema-validator")
     implementation("org.apache.poi:poi-ooxml:5.5.1")
+    // Conflict list import (PRI-24): .csv files.
+    implementation("org.apache.commons:commons-csv:1.14.1")
     implementation("org.liquibase:liquibase-core")
     // Attachments (PRI-23): S3-compatible object storage. One HTTP client (URL connection), not Apache or Netty.
     implementation("software.amazon.awssdk:s3") {
