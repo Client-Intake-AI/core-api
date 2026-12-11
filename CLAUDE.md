@@ -6,7 +6,7 @@ Backend (API + background worker) for the **[P0] Client Intake Portal**: prospec
 - Requirements + prototype code (`IntakePortalAndClaimDrafter.jsx`): https://linear.app/prince-minhas/document/client-intake-portal-requirements-bf9511462ee6
 - PI intake question set: https://linear.app/prince-minhas/document/client-intakepleadings-generator-810e091a4496
 - Work items: Linear project "[P0] Client Intake Portal", milestone **M1 (backend)**, issues PRI-7 to PRI-32
-- Frontend: `core-web-app` (static site on GitHub Pages) calls this API from the browser
+- Frontend: `core-web-app` (Next.js on Vercel, functions in Montréal) calls this API from the browser; client data goes straight to core-api, never through Vercel server code (PRI-33)
 
 ## Stack
 
