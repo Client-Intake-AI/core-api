@@ -7,6 +7,7 @@ import com.networknt.schema.SpecificationVersion
 import io.micronaut.core.type.Argument
 import io.micronaut.json.JsonMapper
 import io.micronaut.serde.annotation.Serdeable
+import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.inject.Singleton
 import tools.jackson.core.JacksonException
 
@@ -48,6 +49,7 @@ data class CauseOfActionAssessment(
 data class ElementAssessment(
     val element: String,
     /** `supported` or `gap` (the schema allows nothing else). */
+    @field:Schema(type = "string", allowableValues = ["supported", "gap"])
     val status: String,
     val note: String,
 ) {

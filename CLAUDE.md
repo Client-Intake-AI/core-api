@@ -28,6 +28,7 @@ JDK 25 is required: the Micronaut 5 Gradle plugin won't run on older JDKs. Local
 - Seed the P0 firm (idempotent, run after migrate): `./gradlew seed --args="<firm name>"` (same env as migrate)
 - Create or disable a firm user (Firebase + `app_user`): `./gradlew provisionUser --args="create --email=a@firm.test --name='Jane Doe' --role=lawyer --lso-number=12345A"` or `--args="disable --email=a@firm.test"`. Prints the temporary password once. Same env as the API.
 - Regenerate jOOQ classes: `./gradlew generateJooq`. Runs automatically before compiling, whenever the changelog changes.
+- Update the committed OpenAPI spec after an API change: `./gradlew updateOpenApi` (`./gradlew build` fails until you do).
 
 Docker is needed to compile, not just for integration tests: jOOQ codegen starts a Testcontainers Postgres.
 
@@ -74,7 +75,10 @@ These cut across every ticket. Breaking one is a bug even if the ticket's tests 
 - Lists use keyset cursor pagination: `?limit=&cursor=` in, `{ "items": [...], "nextCursor": "..." }` out (`nextCursor` omitted on the last page). The cursor is opaque base64url of the sort key; see `QueueCursor` in `submission/SubmissionQueries.kt`. When the sort key is client data (e.g. a name), the cursor holds only the last row's ID and the query reads its sort key from that row, within the firm (see `ConflictListQuery` in `conflicts/ConflictList.kt`): names never travel in URLs.
 - Query parameters are camelCase like JSON fields (`conflictStatus`, `assignedTo`); enum values are the database literals. Bind them as `String?` and parse by hand so a bad value is 422 `VALIDATION_FAILED` (per-parameter `fields`) rather than a 400 binding error.
 - Micronaut Serde omits null **and empty** values by default (`NON_EMPTY`). A response type with a list field must be annotated `@JsonInclude(JsonInclude.Include.NON_NULL)`, or `[]` disappears from the JSON.
-- Every endpoint has OpenAPI annotations. The generated spec is the contract with `core-web-app`; don't break it without saying so in the PR.
+- Every endpoint has OpenAPI annotations. The spec is the contract with `core-web-app`; don't break it without saying so in the PR.
+  - It is committed at `openapi/core-api.yml` (PRI-57). `checkOpenApi` (part of `check`) fails when it differs from the spec KSP generates; `./gradlew updateOpenApi` copies it over. core-web-app's CI compares its copy with this file on `main`.
+  - Incremental KSP is off (`ksp.incremental=false` in `gradle.properties`): it wrote a spec holding only the changed controllers.
+  - A field or query parameter that holds an enum value (status, role, category, …) declares it with `@Schema(type = "string", allowableValues = [...])` using the database literals, so core-web-app's generated types are unions, not `string`. `OpenApiEnumsTest` checks every such field against its jOOQ enum (or code constant); add new ones there.
 
 ## Database conventions
 

@@ -1,0 +1,2732 @@
+openapi: 3.0.1
+info:
+  title: core-api
+  version: 0.1.0
+paths:
+  /auth/me:
+    get:
+      tags:
+      - auth
+      summary: "The signed-in user: id, name, email, role, firm, and LSO number."
+      operationId: me
+      responses:
+        "200":
+          description: The signed-in user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        "401":
+          description: "Missing, invalid, expired, or revoked token, or no active\
+            \ user"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /conflicts:
+    get:
+      tags:
+      - conflicts
+      summary: "List the firm's conflict entries by name, with search, filters, and\
+        \ cursor pagination."
+      operationId: listConflictRecords
+      parameters:
+      - name: q
+        in: query
+        description: "Part of a name or alias, case-insensitive"
+        explode: false
+        schema:
+          maxLength: 200
+          type: string
+          nullable: true
+      - name: relationship
+        in: query
+        explode: false
+        schema:
+          type: string
+          nullable: true
+          enum:
+          - current_client
+          - former_client
+          - adverse_party
+          - related_party
+      - name: matterStatus
+        in: query
+        explode: false
+        schema:
+          type: string
+          nullable: true
+          enum:
+          - open
+          - closed
+      - name: includeDeleted
+        in: query
+        description: Include deleted entries
+        explode: false
+        schema:
+          type: boolean
+          nullable: true
+          default: false
+      - name: limit
+        in: query
+        explode: false
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          nullable: true
+          default: 25
+      - name: cursor
+        in: query
+        description: The `nextCursor` of the previous page
+        explode: false
+        schema:
+          type: string
+          nullable: true
+      responses:
+        "200":
+          description: A page of entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConflictRecordPage"
+        "422":
+          description: "`VALIDATION_FAILED`: a parameter has an invalid value (an\
+            \ error per parameter)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+    post:
+      tags:
+      - conflicts
+      summary: Add an entry to the conflict list.
+      operationId: createConflictRecord
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConflictRecordRequest"
+        required: true
+      responses:
+        "201":
+          description: The new entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConflictRecordView"
+        "400":
+          description: The body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`DUPLICATE_ENTRY`: an active entry has the same name, relationship,\
+            \ and file number"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "`VALIDATION_FAILED`, with an error per field"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /conflicts/import:
+    post:
+      tags:
+      - conflicts
+      summary: Import entries from an .xlsx or .csv file. `mode=preview` returns each
+        row's outcome and a preview token and writes nothing. `mode=commit` with the
+        token and the same file applies the preview in one transaction; error rows
+        are skipped and counted as failed.
+      operationId: importConflictRecords
+      parameters:
+      - name: mode
+        in: query
+        explode: false
+        schema:
+          type: string
+          nullable: true
+          enum:
+          - preview
+          - commit
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/ConflictImportRequest"
+            encoding:
+              file:
+                contentType: application/octet-stream
+                explode: false
+              previewToken:
+                contentType: application/octet-stream
+                explode: false
+        required: true
+      responses:
+        "200":
+          description: "The outcome of every row (on commit, what was applied)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConflictImportResponse"
+        "403":
+          description: "Your role can't import, or the preview belongs to another\
+            \ firm or user"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such preview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "Commit only, preview again: `PREVIEW_USED` (already committed),\
+            \ `PREVIEW_EXPIRED`, or `LIST_CHANGED` (the conflict list changed after\
+            \ the preview)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: The file is larger than `CONFLICT_IMPORT_MAX_FILE_SIZE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "`INVALID_FILE`: nothing can be imported (not .xlsx or .csv,\
+            \ unreadable, missing required columns as `fields`, a repeated column,\
+            \ no rows, too many rows). `VALIDATION_FAILED`: a bad `mode`, a missing\
+            \ `file` or `previewToken`, or a commit file that isn't the previewed\
+            \ one"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /conflicts/template:
+    get:
+      tags:
+      - conflicts
+      summary: "Download the import template: the columns, an example row, and dropdowns\
+        \ for the choice columns."
+      operationId: downloadConflictImportTemplate
+      responses:
+        "200":
+          description: The template
+          headers:
+            Content-Disposition:
+              description: '`attachment; filename="conflict-list-template.xlsx"`'
+              schema:
+                type: string
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /conflicts/{id}:
+    delete:
+      tags:
+      - conflicts
+      summary: "Soft-delete an entry: it is kept for audit but no longer matched.\
+        \ Deleting it again does nothing."
+      operationId: deleteConflictRecord
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Deleted (or already deleted)
+        "403":
+          description: The entry belongs to another firm
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+    patch:
+      tags:
+      - conflicts
+      summary: Edit an entry. Absent fields are unchanged; `null` clears an optional
+        field.
+      operationId: updateConflictRecord
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConflictRecordRequest"
+        required: true
+      responses:
+        "200":
+          description: The entry after the edit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConflictRecordView"
+        "400":
+          description: The body is not a JSON object
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: The entry belongs to another firm
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`DUPLICATE_ENTRY` (see POST), or `INVALID_STATE`: the entry\
+            \ is deleted"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "`VALIDATION_FAILED`, with an error per field"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /drafts/{id}:
+    get:
+      tags:
+      - drafts
+      summary: "Get a draft: status, the analysis with its facts to obtain, and the\
+        \ body labelled DRAFT."
+      operationId: getDraft
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: The draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DraftDetail"
+        "403":
+          description: The draft belongs to another firm
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /drafts/{id}/certify:
+    post:
+      tags:
+      - drafts
+      summary: "Certify a draft. Records the certification and moves the submission\
+        \ to `certified`, which enables download. Only the submission's latest version,\
+        \ once completed, can be certified."
+      operationId: certifyDraft
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CertifyRequest"
+        required: true
+      responses:
+        "200":
+          description: Certified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CertifyResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Not a lawyer, or the draft belongs to another firm"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`INVALID_STATE`: the submission isn't `drafted`, the draft\
+            \ isn't `completed`, or a newer version exists (whatever its status).\
+            \ `MATTER_DECLINED`: a match was resolved as `decline`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "`PRECONDITION_FAILED`: `factsVerified` or `lawConfirmed` is\
+            \ missing or not `true`, `lawyerName` or `lsoNumber` is missing, or the\
+            \ LSO number doesn't match your profile"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /drafts/{id}/download:
+    get:
+      tags:
+      - drafts
+      summary: Download a certified draft as DOCX. Only the certified version of a
+        `certified` submission. Each download is recorded in the audit log.
+      operationId: downloadDraft
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: "The Statement of Claim. The filename holds the submission\
+            \ ID and version, never a name."
+          headers:
+            Content-Disposition:
+              description: '`attachment; filename="statement-of-claim-<submissionId>-v<version>.docx"`'
+              schema:
+                type: string
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: The draft belongs to another firm
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such draft
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`INVALID_STATE`: the submission isn't `certified`. `MATTER_DECLINED`:\
+            \ a match was resolved as `decline`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "`PRECONDITION_FAILED` on `draft`: this version isn't the certified\
+            \ one"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /health:
+    get:
+      tags:
+      - health
+      summary: "Liveness: the process is up. Reports the service version."
+      operationId: health
+      responses:
+        "200":
+          description: health 200 response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /public/attachments:
+    post:
+      tags:
+      - public
+      summary: Get a signed upload URL for an intake attachment
+      description: "Checks the declared type and size, then returns a short-lived\
+        \ URL to `PUT` the file to. Link the attachment by sending its ID in `attachmentIds`\
+        \ with `POST /public/intake` before the link window (`ATTACHMENTS_LINK_WINDOW`,\
+        \ default 24 hours) ends; unlinked uploads are then deleted."
+      operationId: createAttachmentUpload
+      parameters:
+      - name: X-Captcha-Token
+        in: header
+        description: "Token from the CAPTCHA widget. Single use: get a new one for\
+          \ each request."
+        schema:
+          type: string
+          nullable: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AttachmentUploadRequest"
+        required: true
+      responses:
+        "201":
+          description: Upload URL issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttachmentUploadResponse"
+        "422":
+          description: "`CAPTCHA_REQUIRED` or `CAPTCHA_INVALID` (checked first; nothing\
+            \ stored), or `VALIDATION_FAILED`: missing filename, unsupported type,\
+            \ or a size of 0 or over the limit"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: "`RATE_LIMITED`: too many requests from this IP address. `Retry-After`\
+            \ gives the seconds to wait"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: "`CAPTCHA_UNAVAILABLE`: the CAPTCHA provider couldn't be reached.\
+            \ Nothing was stored; try again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /public/intake:
+    post:
+      tags:
+      - public
+      summary: Submit the public intake form
+      description: "Creates a submission (status `new`, conflict status `pending`)\
+        \ and queues its conflict check."
+      operationId: submit
+      parameters:
+      - name: X-Captcha-Token
+        in: header
+        description: "Token from the CAPTCHA widget. Single use: get a new one for\
+          \ each request."
+        schema:
+          type: string
+          nullable: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IntakeRequest"
+        required: true
+      responses:
+        "201":
+          description: Submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntakeResponse"
+        "400":
+          description: The body is not valid JSON or a field has the wrong type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "`CAPTCHA_REQUIRED` or `CAPTCHA_INVALID` (checked first; nothing\
+            \ stored), or `VALIDATION_FAILED`, with an error per field (unsupported\
+            \ matter type, missing disclaimer, an unknown, already linked, or expired\
+            \ attachment, ...)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: "`RATE_LIMITED`: too many requests from this IP address. `Retry-After`\
+            \ gives the seconds to wait"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: "`CAPTCHA_UNAVAILABLE`: the CAPTCHA provider couldn't be reached.\
+            \ Nothing was stored; try again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /ready:
+    get:
+      tags:
+      - health
+      summary: "Readiness: 200 only when the database is reachable."
+      operationId: ready
+      responses:
+        "200":
+          description: Ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadyResponse"
+        "503":
+          description: Database not reachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /submissions:
+    get:
+      tags:
+      - submissions
+      summary: "List the firm's submissions, newest first, with cursor pagination\
+        \ and optional filters."
+      operationId: listSubmissions
+      parameters:
+      - name: status
+        in: query
+        explode: false
+        schema:
+          type: string
+          nullable: true
+          enum:
+          - new
+          - triage
+          - conflict_review
+          - authorized
+          - drafted
+          - certified
+          - declined
+      - name: conflictStatus
+        in: query
+        explode: false
+        schema:
+          type: string
+          nullable: true
+          enum:
+          - pending
+          - clear
+          - review_needed
+          - resolved
+          - failed
+      - name: assignedTo
+        in: query
+        description: Only submissions assigned to this user
+        explode: false
+        schema:
+          type: string
+          format: uuid
+          nullable: true
+      - name: matterType
+        in: query
+        explode: false
+        schema:
+          type: string
+          nullable: true
+          enum:
+          - pi_motor_vehicle
+          - pi_slip_and_fall
+      - name: limit
+        in: query
+        explode: false
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          nullable: true
+          default: 25
+      - name: cursor
+        in: query
+        description: The `nextCursor` of the previous page
+        explode: false
+        schema:
+          type: string
+          nullable: true
+      responses:
+        "200":
+          description: A page of submissions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmissionPage"
+        "422":
+          description: "`VALIDATION_FAILED`: a filter, `limit`, or `cursor` has an\
+            \ invalid value (an error per parameter)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /submissions/{id}:
+    get:
+      tags:
+      - submissions
+      summary: "Get a submission: client info, answers, attachments, conflict matches,\
+        \ authorization, and drafts."
+      operationId: getSubmission
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: The submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmissionDetail"
+        "403":
+          description: The submission belongs to another firm
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /submissions/{id}/accept:
+    post:
+      tags:
+      - submissions
+      summary: "Accept a submission in `triage`, moving it to `conflict_review`."
+      operationId: accept
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriageResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: The submission belongs to another firm
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`INVALID_STATE`: the submission's status doesn't allow this\
+            \ action"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /submissions/{id}/assign:
+    post:
+      tags:
+      - submissions
+      summary: Assign a firm user. Moves `new` to `triage`; re-assigning in `triage`
+        is allowed.
+      operationId: assign
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignRequest"
+        required: true
+      responses:
+        "200":
+          description: Assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriageResponse"
+        "422":
+          description: "`VALIDATION_FAILED`: `userId` missing, or not an active user\
+            \ in your firm"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: The submission belongs to another firm
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`INVALID_STATE`: the submission's status doesn't allow this\
+            \ action"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /submissions/{id}/attachments/{attachmentId}/url:
+    get:
+      tags:
+      - submissions
+      summary: "Get a signed download URL for a submission's attachment, once its\
+        \ malware scan is clean"
+      operationId: getAttachmentUrl
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: attachmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Download URL issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttachmentUrlResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: The submission belongs to another firm
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "No such submission, or no such attachment on it"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`INVALID_STATE`: the scan status isn't `clean` (still `pending`,\
+            \ `infected`, or `failed`)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /submissions/{id}/authorize:
+    post:
+      tags:
+      - submissions
+      summary: Authorize drafting. Records the authorization and moves the submission
+        to `authorized`.
+      operationId: authorizeSubmission
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthorizeRequest"
+        required: true
+      responses:
+        "200":
+          description: Authorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthorizeResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Not a lawyer, or the submission belongs to another firm"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`INVALID_STATE`: the submission isn't in `conflict_review`.\
+            \ `MATTER_DECLINED`: a match was resolved as `decline`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "`PRECONDITION_FAILED`: the conflict check is `pending` or\
+            \ `failed` (`conflictStatus`), a match is unresolved (`conflictMatches`),\
+            \ or `lawyerName` or `lsoNumber` is missing or the LSO number doesn't\
+            \ match your profile"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /submissions/{id}/conflicts/check:
+    post:
+      tags:
+      - conflicts
+      summary: "Re-run the conflict check. Sets `conflictStatus` to `pending` and\
+        \ queues the check; if one is already queued or running, no second check is\
+        \ queued."
+      operationId: recheckConflicts
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "202":
+          description: Check queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConflictCheckAccepted"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Not a lawyer, or the submission belongs to another firm"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /submissions/{id}/conflicts/{matchId}/resolve:
+    post:
+      tags:
+      - conflicts
+      summary: Record a lawyer's resolution of a conflict match. A resolution may
+        be changed until the submission is authorized; `decline` blocks every later
+        gated action.
+      operationId: resolveConflictMatch
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: matchId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResolveConflictRequest"
+        required: true
+      responses:
+        "200":
+          description: Resolved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConflictResolutionResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: "Not a lawyer, or the submission belongs to another firm"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "No such submission, or no such match on it"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`INVALID_STATE`: the submission isn't in `conflict_review`,\
+            \ or the match was superseded by a later check. `MATTER_DECLINED`: a match\
+            \ was resolved as `decline`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "`PRECONDITION_FAILED`: `resolution` missing or not one of\
+            \ the allowed values"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /submissions/{id}/decline:
+    post:
+      tags:
+      - submissions
+      summary: "Decline a submission in `new`, `triage`, or `conflict_review`, with\
+        \ a reason code."
+      operationId: decline
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeclineRequest"
+        required: true
+      responses:
+        "200":
+          description: Declined
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriageResponse"
+        "422":
+          description: "`VALIDATION_FAILED`: `reasonCode` missing or not a known code"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: The submission belongs to another firm
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`INVALID_STATE`: the submission's status doesn't allow this\
+            \ action"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /submissions/{id}/draft:
+    post:
+      tags:
+      - drafts
+      summary: "Start generating a draft Statement of Claim. Creates the next version\
+        \ as `queued` and returns at once; poll `GET /drafts/{id}`. If a draft is\
+        \ already queued or running, returns it instead."
+      operationId: requestDraft
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DraftRequest"
+        required: true
+      responses:
+        "202":
+          description: Draft queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DraftAccepted"
+        "403":
+          description: The submission belongs to another firm
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`INVALID_STATE`: the submission isn't `authorized` or `drafted`.\
+            \ `MATTER_DECLINED`: a match was resolved as `decline`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "`VALIDATION_FAILED`: `simplified` is missing or `placeOfTrial`\
+            \ is too long. `PRECONDITION_FAILED`: no lawyer has authorized the submission\
+            \ (`authorization`)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /submissions/{id}/drafts:
+    get:
+      tags:
+      - drafts
+      summary: "List a submission's draft versions, newest first. Metadata only."
+      operationId: listDrafts
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        explode: false
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          nullable: true
+          default: 25
+      - name: cursor
+        in: query
+        description: The `nextCursor` of the previous page
+        explode: false
+        schema:
+          type: string
+          nullable: true
+      responses:
+        "200":
+          description: A page of draft versions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DraftPage"
+        "403":
+          description: The submission belongs to another firm
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "`VALIDATION_FAILED`: `limit` or `cursor` has an invalid value"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /users:
+    get:
+      tags:
+      - users
+      summary: "List the signed-in user's firm's active users by name, with cursor\
+        \ pagination. Every user listed can be assigned with POST /submissions/{id}/assign."
+      operationId: listUsers
+      parameters:
+      - name: limit
+        in: query
+        explode: false
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          nullable: true
+          default: 25
+      - name: cursor
+        in: query
+        description: The `nextCursor` of the previous page
+        explode: false
+        schema:
+          type: string
+          nullable: true
+      responses:
+        "200":
+          description: A page of users
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirmUserPage"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "`VALIDATION_FAILED`: a parameter has an invalid value (an\
+            \ error per parameter)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+components:
+  schemas:
+    AssignRequest:
+      required:
+      - userId
+      type: object
+      properties:
+        userId:
+          type: string
+          description: An active user in the signed-in user's firm.
+          format: uuid
+    AttachmentSummary:
+      required:
+      - createdAt
+      - filename
+      - id
+      - mime
+      - scanStatus
+      - size
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        filename:
+          type: string
+        mime:
+          type: string
+          enum:
+          - application/pdf
+          - image/jpeg
+          - image/png
+        size:
+          type: integer
+          format: int64
+        scanStatus:
+          type: string
+          description: "\\`pending\\`, \\`clean\\`, \\`infected\\`, or \\`failed\\\
+            `. Only \\`clean\\` files can be opened."
+          enum:
+          - pending
+          - clean
+          - infected
+          - failed
+        category:
+          type: string
+          description: The form's attachment area it was uploaded in. Absent for files
+            uploaded before categories (PRI-54).
+          nullable: true
+          enum:
+          - police_report
+          - medical
+          - income
+          - photos
+        createdAt:
+          type: string
+          format: date-time
+      description: Attachment metadata. Storage keys and URLs are never returned here.
+    AttachmentUploadRequest:
+      required:
+      - category
+      - filename
+      - mimeType
+      - size
+      type: object
+      properties:
+        filename:
+          maxLength: 255
+          minLength: 1
+          type: string
+        mimeType:
+          minLength: 1
+          type: string
+          enum:
+          - application/pdf
+          - image/jpeg
+          - image/png
+        size:
+          minimum: 0
+          exclusiveMinimum: true
+          type: integer
+          description: In bytes. The upload must be exactly this size.
+          format: int64
+        category:
+          minLength: 1
+          type: string
+          description: The form's attachment area the file is uploaded in.
+          enum:
+          - police_report
+          - medical
+          - income
+          - photos
+      description: "The file the client is about to upload. Validated by \\[Attachments.createUpload\\\
+        ], so every error comes at once."
+    AttachmentUploadResponse:
+      required:
+      - attachmentId
+      - expiresAt
+      - uploadHeaders
+      - uploadMethod
+      - uploadUrl
+      type: object
+      properties:
+        attachmentId:
+          type: string
+          description: Send it in \`attachmentIds\` with \`POST /public/intake\`.
+          format: uuid
+        uploadUrl:
+          type: string
+          description: "Signed URL to upload the file to, directly."
+        uploadMethod:
+          type: string
+          enum:
+          - PUT
+        uploadHeaders:
+          type: object
+          additionalProperties:
+            type: string
+          description: "Headers the upload must send, exactly. The body must be the\
+            \ file, exactly \\`size\\` bytes."
+        expiresAt:
+          type: string
+          description: "When \\[uploadUrl\\] stops working."
+          format: date-time
+    AttachmentUrlResponse:
+      required:
+      - expiresAt
+      - url
+      type: object
+      properties:
+        url:
+          type: string
+          description: Signed URL that downloads the file.
+        expiresAt:
+          type: string
+          format: date-time
+    AuthorizationSummary:
+      required:
+      - createdAt
+      - id
+      - lawyerId
+      - lawyerName
+      - lsoNumber
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        lawyerId:
+          type: string
+          format: uuid
+        lawyerName:
+          type: string
+        lsoNumber:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    AuthorizeRequest:
+      type: object
+      properties:
+        lawyerName:
+          type: string
+          description: "The lawyer's name, as confirmed in the portal (pre-filled\
+            \ from \\`GET /auth/me\\`)."
+          nullable: true
+        lsoNumber:
+          type: string
+          description: Must match the LSO number on the signed-in lawyer's profile.
+          nullable: true
+    AuthorizeResponse:
+      required:
+      - authorization
+      - id
+      - status
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          description: Always \`authorized\`.
+          enum:
+          - new
+          - triage
+          - conflict_review
+          - authorized
+          - drafted
+          - certified
+          - declined
+        authorization:
+          $ref: "#/components/schemas/AuthorizationSummary"
+    CauseOfActionAssessment:
+      required:
+      - elements
+      - name
+      type: object
+      properties:
+        name:
+          type: string
+        elements:
+          type: array
+          items:
+            $ref: "#/components/schemas/ElementAssessment"
+    CertificationSummary:
+      required:
+      - certifiedAt
+      - id
+      - lawyerId
+      - lawyerName
+      - lsoNumber
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        lawyerId:
+          type: string
+          format: uuid
+        lawyerName:
+          type: string
+          description: The profile's name.
+        lsoNumber:
+          type: string
+        certifiedAt:
+          type: string
+          format: date-time
+    CertifyRequest:
+      type: object
+      properties:
+        factsVerified:
+          type: boolean
+          description: "Every factual allegation is verified against the client's\
+            \ instructions and the file, and every flagged gap is resolved. Must be\
+            \ \\`true\\`."
+          nullable: true
+        lawConfirmed:
+          type: boolean
+          description: "The causes of action, relief, and statutes are confirmed,\
+            \ and the claim is not frivolous (Rule 5.1-2). Must be \\`true\\`."
+          nullable: true
+        lawyerName:
+          type: string
+          description: "The lawyer's name, as confirmed in the portal (pre-filled\
+            \ from \\`GET /auth/me\\`)."
+          nullable: true
+        lsoNumber:
+          type: string
+          description: Must match the LSO number on the signed-in lawyer's profile.
+          nullable: true
+    CertifyResponse:
+      required:
+      - certification
+      - draftId
+      - status
+      - submissionId
+      - version
+      type: object
+      properties:
+        draftId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          format: int32
+        submissionId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          description: "The submission's status: always \\`certified\\`."
+          enum:
+          - new
+          - triage
+          - conflict_review
+          - authorized
+          - drafted
+          - certified
+          - declined
+        certification:
+          $ref: "#/components/schemas/CertificationSummary"
+    ClientInfo:
+      required:
+      - email
+      - name
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+          nullable: true
+    ConflictCheckAccepted:
+      required:
+      - jobId
+      type: object
+      properties:
+        jobId:
+          type: string
+          description: "The queued conflict check job. If one was already queued or\
+            \ running, it is that job."
+          format: uuid
+    ConflictImportRequest:
+      required:
+      - file
+      type: object
+      properties:
+        file:
+          type: string
+          description: The .xlsx or .csv file (UTF-8). Commit sends the previewed
+            file again.
+          format: binary
+        previewToken:
+          type: string
+          description: "Commit only: the preview's `previewToken`."
+          format: uuid
+          nullable: true
+    ConflictImportResponse:
+      required:
+      - previewToken
+      - rows
+      - summary
+      type: object
+      properties:
+        previewToken:
+          type: string
+          description: Send with the same file to commit (\`mode=commit\`).
+          format: uuid
+        expiresAt:
+          type: string
+          description: "Preview only: commit before this."
+          format: date-time
+          nullable: true
+        importId:
+          type: string
+          description: "Commit only: the \\`conflict_import\\` record."
+          format: uuid
+          nullable: true
+        summary:
+          $ref: "#/components/schemas/ConflictImportSummary"
+        rows:
+          type: array
+          description: "Every non-blank row, in file order."
+          items:
+            $ref: "#/components/schemas/ConflictImportRowView"
+      description: A preview (\`expiresAt\` set) or a commit (\`importId\` set). Null
+        fields are omitted.
+    ConflictImportRowView:
+      required:
+      - outcome
+      - row
+      type: object
+      properties:
+        row:
+          type: integer
+          description: The spreadsheet row number (the header is row 1).
+          format: int32
+        outcome:
+          type: string
+          description: "\\`add\\`, \\`update\\`, \\`unchanged\\`, or \\`error\\`."
+          enum:
+          - add
+          - update
+          - unchanged
+          - error
+        name:
+          type: string
+          description: "The row's Name cell, as given."
+          nullable: true
+        recordId:
+          type: string
+          description: "The matched entry (update, unchanged), or on commit the added\
+            \ one."
+          format: uuid
+          nullable: true
+        changedFields:
+          type: array
+          description: "Update only: the fields that change, by JSON name (as in \\\
+            `ConflictRecordRequest\\`)."
+          nullable: true
+          items:
+            type: string
+        errors:
+          type: array
+          description: "Error only: one per column (\\`field\\` is the column header).\
+            \ Skipped on commit."
+          nullable: true
+          items:
+            $ref: "#/components/schemas/FieldError"
+      description: A row's outcome. Null fields are omitted.
+    ConflictImportSummary:
+      required:
+      - add
+      - error
+      - unchanged
+      - update
+      type: object
+      properties:
+        add:
+          type: integer
+          format: int32
+        update:
+          type: integer
+          format: int32
+        unchanged:
+          type: integer
+          format: int32
+        error:
+          type: integer
+          format: int32
+      description: Rows per outcome.
+    ConflictMatchSummary:
+      required:
+      - createdAt
+      - enteredName
+      - id
+      - matchedOn
+      - record
+      - risk
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        enteredName:
+          type: string
+          description: The name from the intake that matched.
+        matchedOn:
+          type: string
+          enum:
+          - name
+          - alias
+        risk:
+          type: string
+          description: \`exact\` or \`possible\`.
+          enum:
+          - exact
+          - possible
+        record:
+          description: The conflict list entry it matched (it may since have been
+            deleted from the list).
+          allOf:
+          - $ref: "#/components/schemas/ConflictRecordSummary"
+        resolution:
+          type: string
+          description: "\\`no-conflict\\`, \\`consent\\`, or \\`decline\\`. Omitted\
+            \ until a lawyer resolves the match."
+          nullable: true
+          enum:
+          - no-conflict
+          - consent
+          - decline
+        resolvedBy:
+          type: string
+          format: uuid
+          nullable: true
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        supersededAt:
+          type: string
+          description: Set when a later conflict check no longer found this match.
+            Current matches omit it.
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    ConflictRecordPage:
+      required:
+      - items
+      type: object
+      properties:
+        items:
+          type: array
+          description: "By name, case-insensitive."
+          items:
+            $ref: "#/components/schemas/ConflictRecordView"
+        nextCursor:
+          type: string
+          description: Pass as \`cursor\` for the next page. Omitted on the last page.
+          nullable: true
+    ConflictRecordRequest:
+      type: object
+      properties:
+        name:
+          maxLength: 300
+          type: string
+          description: Full legal name of the person or organization. Required on
+            POST.
+          nullable: true
+        entityType:
+          type: string
+          nullable: true
+          enum:
+          - individual
+          - organization
+        relationship:
+          type: string
+          description: Required on POST.
+          nullable: true
+          enum:
+          - current_client
+          - former_client
+          - adverse_party
+          - related_party
+        fileNumber:
+          maxLength: 100
+          type: string
+          description: The firm's file number or matter name
+          nullable: true
+        matterStatus:
+          type: string
+          nullable: true
+          enum:
+          - open
+          - closed
+        dateOpened:
+          type: string
+          format: date
+          nullable: true
+        dateClosed:
+          type: string
+          description: Not before `dateOpened`
+          format: date
+          nullable: true
+        responsibleLawyer:
+          maxLength: 200
+          type: string
+          nullable: true
+        aliases:
+          maxItems: 50
+          type: array
+          description: "Aliases, former names, trade names. `null` clears them."
+          nullable: true
+          items:
+            type: string
+        notes:
+          maxLength: 4000
+          type: string
+          nullable: true
+      description: "A conflict list entry. On PATCH, absent fields are unchanged and\
+        \ `null` clears an optional field. Unknown fields are refused."
+    ConflictRecordSummary:
+      required:
+      - id
+      - name
+      - relationship
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        relationship:
+          type: string
+          enum:
+          - current_client
+          - former_client
+          - adverse_party
+          - related_party
+        fileNumber:
+          type: string
+          nullable: true
+        matterStatus:
+          type: string
+          description: \`open\` or \`closed\`.
+          nullable: true
+          enum:
+          - open
+          - closed
+        responsibleLawyer:
+          type: string
+          nullable: true
+      description: "The entry's current values, also once it is deleted from the list.\
+        \ Null fields are omitted."
+    ConflictRecordView:
+      required:
+      - aliases
+      - createdAt
+      - createdBy
+      - id
+      - name
+      - relationship
+      - updatedAt
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        entityType:
+          type: string
+          description: \`individual\` or \`organization\`.
+          nullable: true
+          enum:
+          - individual
+          - organization
+        relationship:
+          type: string
+          description: "\\`current_client\\`, \\`former_client\\`, \\`adverse_party\\\
+            `, or \\`related_party\\`."
+          enum:
+          - current_client
+          - former_client
+          - adverse_party
+          - related_party
+        fileNumber:
+          type: string
+          nullable: true
+        matterStatus:
+          type: string
+          description: \`open\` or \`closed\`.
+          nullable: true
+          enum:
+          - open
+          - closed
+        dateOpened:
+          type: string
+          format: date
+          nullable: true
+        dateClosed:
+          type: string
+          format: date
+          nullable: true
+        responsibleLawyer:
+          type: string
+          nullable: true
+        aliases:
+          type: array
+          items:
+            type: string
+        notes:
+          type: string
+          nullable: true
+        importId:
+          type: string
+          description: The Excel import that last wrote this entry (PRI-24).
+          format: uuid
+          nullable: true
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedBy:
+          type: string
+          format: uuid
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: string
+          description: Set once deleted. Deleted entries are kept but never matched.
+          format: date-time
+          nullable: true
+      description: A conflict list entry. Null fields are omitted; \`aliases\` is
+        always present.
+    ConflictResolutionResponse:
+      required:
+      - conflictStatus
+      - matchId
+      - resolution
+      - resolvedAt
+      - resolvedBy
+      type: object
+      properties:
+        matchId:
+          type: string
+          format: uuid
+        resolution:
+          type: string
+          description: "\\`no-conflict\\`, \\`consent\\`, or \\`decline\\`."
+          enum:
+          - no-conflict
+          - consent
+          - decline
+        resolvedBy:
+          type: string
+          format: uuid
+        resolvedAt:
+          type: string
+          format: date-time
+        conflictStatus:
+          type: string
+          description: "The submission's conflict status after this resolution: \\\
+            `resolved\\` once every current match is resolved."
+          enum:
+          - pending
+          - clear
+          - review_needed
+          - resolved
+          - failed
+    DeclineRequest:
+      required:
+      - reasonCode
+      type: object
+      properties:
+        reasonCode:
+          minLength: 1
+          type: string
+          enum:
+          - conflict_of_interest
+          - outside_practice_area
+          - limitation_period_expired
+          - insufficient_merit
+          - duplicate_submission
+          - other
+    DraftAccepted:
+      required:
+      - draftId
+      - version
+      type: object
+      properties:
+        draftId:
+          type: string
+          description: "The queued draft. If one was already queued or running, it\
+            \ is that draft."
+          format: uuid
+        version:
+          type: integer
+          format: int32
+    DraftAnalysis:
+      required:
+      - caseSummary
+      - causesOfAction
+      - gaps
+      - limitationAssessment
+      - materialFacts
+      - relief
+      type: object
+      properties:
+        caseSummary:
+          type: string
+        relief:
+          type: array
+          items:
+            type: string
+        materialFacts:
+          type: array
+          description: "Pleading paragraphs in the fact scaffold's order, without\
+            \ numbers. Gaps are bracketed placeholders."
+          items:
+            type: string
+        causesOfAction:
+          type: array
+          items:
+            $ref: "#/components/schemas/CauseOfActionAssessment"
+        limitationAssessment:
+          type: string
+        gaps:
+          type: array
+          description: The facts to obtain from the client.
+          items:
+            type: string
+      description: "The model's drafting output (LLD §8.3), validated by \\[DraftAnalysisValidator\\\
+        ]. Stored with the draft as its \\`analysis\\`; \\[relief\\] and \\[materialFacts\\\
+        ] feed the Form 14A shell (\\[Form14AInput\\]). Holds client data: never log\
+        \ it, and keep it out of \\`toString\\`. Serialized with every field, empty\
+        \ ones included (\\`ALWAYS\\`), so the copy stored on the draft reads back."
+    DraftDetail:
+      required:
+      - createdAt
+      - id
+      - simplified
+      - status
+      - submissionId
+      - version
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        submissionId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          format: int32
+        status:
+          type: string
+          description: "\\`queued\\`, \\`running\\`, \\`completed\\`, or \\`failed\\\
+            `."
+          enum:
+          - queued
+          - running
+          - completed
+          - failed
+        errorCode:
+          type: string
+          description: "Set when \\`status\\` is \\`failed\\`, e.g. \\`TIMEOUT\\`,\
+            \ \\`INVALID_OUTPUT\\`, \\`TEMPLATE_NOT_APPROVED\\`."
+          nullable: true
+        placeOfTrial:
+          type: string
+          nullable: true
+        simplified:
+          type: boolean
+        model:
+          type: string
+          description: "The model that wrote the analysis, as served. Set once completed."
+          nullable: true
+        provider:
+          type: string
+          description: "The provider that served the model, when the server reported\
+            \ it."
+          nullable: true
+        promptVersion:
+          type: string
+          nullable: true
+        templateVersion:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        certifiedAt:
+          type: string
+          description: Set once a lawyer certifies this version.
+          format: date-time
+          nullable: true
+        analysis:
+          description: The validated model analysis. Set once completed.
+          nullable: true
+          allOf:
+          - $ref: "#/components/schemas/DraftAnalysis"
+        factsToObtain:
+          type: array
+          description: The facts still to obtain from the client (the analysis's gaps).
+            Each is a bracketed placeholder in \`body\`.
+          nullable: true
+          items:
+            type: string
+        body:
+          type: string
+          description: "The Form 14A text, headed by a DRAFT label until certified.\
+            \ Set once completed."
+          nullable: true
+      description: One draft version with its output.
+    DraftPage:
+      required:
+      - items
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DraftSummary"
+        nextCursor:
+          type: string
+          description: Omitted on the last page.
+          nullable: true
+    DraftRequest:
+      required:
+      - simplified
+      type: object
+      properties:
+        placeOfTrial:
+          maxLength: 100
+          type: string
+          description: "The city where the plaintiff proposes the action be tried.\
+            \ Omitted or blank: \\`\\[CITY\\]\\` in the draft."
+          nullable: true
+        simplified:
+          type: boolean
+          description: "Rule 76 simplified procedure. Required: the lawyer chooses\
+            \ each time (no default, LLD §13)."
+    DraftSummary:
+      required:
+      - createdAt
+      - id
+      - status
+      - version
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          format: int32
+        status:
+          type: string
+          description: "\\`queued\\`, \\`running\\`, \\`completed\\`, or \\`failed\\\
+            `."
+          enum:
+          - queued
+          - running
+          - completed
+          - failed
+        errorCode:
+          type: string
+          description: Set when \`status\` is \`failed\`.
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        certifiedAt:
+          type: string
+          description: Set once a lawyer certifies this version.
+          format: date-time
+          nullable: true
+      description: Draft metadata. The draft text is not part of the submission detail.
+    ElementAssessment:
+      required:
+      - element
+      - note
+      - status
+      type: object
+      properties:
+        element:
+          type: string
+        status:
+          type: string
+          description: \`supported\` or \`gap\` (the schema allows nothing else).
+          enum:
+          - supported
+          - gap
+        note:
+          type: string
+    ErrorBody:
+      required:
+      - code
+      - message
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        fields:
+          type: array
+          description: Per-field validation errors; omitted when empty.
+          nullable: true
+          items:
+            $ref: "#/components/schemas/FieldError"
+    ErrorResponse:
+      required:
+      - error
+      type: object
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorBody"
+      description: "The one error shape every endpoint returns: \\`{ \"error\": {\
+        \ \"code\": \"...\", \"message\": \"...\" } }\\`."
+    FieldError:
+      required:
+      - field
+      - message
+      type: object
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+    FirmSummary:
+      required:
+      - id
+      - name
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    FirmUserPage:
+      required:
+      - items
+      type: object
+      properties:
+        items:
+          type: array
+          description: "By name, case-insensitive, then ID."
+          items:
+            $ref: "#/components/schemas/FirmUserView"
+        nextCursor:
+          type: string
+          description: Pass as \`cursor\` for the next page. Omitted on the last page.
+          nullable: true
+    FirmUserView:
+      required:
+      - id
+      - name
+      - role
+      type: object
+      properties:
+        id:
+          type: string
+          description: Pass as \`userId\` to \`POST /submissions/:id/assign\`.
+          format: uuid
+        name:
+          type: string
+        role:
+          type: string
+          description: \`lawyer\` or \`staff\`.
+          enum:
+          - lawyer
+          - staff
+      description: "A firm user, as the assignment picker shows it. Email and LSO\
+        \ number are left out: the picker doesn't need them."
+    HealthResponse:
+      required:
+      - status
+      - version
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+        version:
+          type: string
+    IntakeRequest:
+      required:
+      - answers
+      - disclaimerAcknowledged
+      - email
+      - fullName
+      - matterType
+      type: object
+      properties:
+        fullName:
+          maxLength: 200
+          minLength: 1
+          type: string
+        email:
+          maxLength: 254
+          minLength: 1
+          type: string
+          format: email
+        phone:
+          pattern: "^[0-9+() .-]{7,30}$"
+          type: string
+          nullable: true
+          x-pattern-message: must be a phone number
+        matterType:
+          minLength: 1
+          type: string
+          enum:
+          - pi_motor_vehicle
+          - pi_slip_and_fall
+        answers:
+          type: object
+          additionalProperties: true
+          description: "Answers to the matter type's question set (intake/PiQuestionSets.kt).\
+            \ Unknown keys are refused. Field errors use paths such as `answers.vehicles[0].driver`."
+          nullable: true
+        disclaimerAcknowledged:
+          type: boolean
+          description: "The \"no lawyer-client relationship, no legal advice\" disclaimer.\
+            \ Must be \\`true\\`; stored with a timestamp."
+        attachmentIds:
+          maxItems: 10
+          type: array
+          description: "Attachments from \\`POST /public/attachments\\` (PRI-23),\
+            \ linked to the new submission. Each must be unlinked and within its link\
+            \ window; otherwise 422 on \\`attachmentIds\\[i\\]\\`."
+          nullable: true
+          items:
+            type: string
+            format: uuid
+      description: "The public \"Get a Case Review\" form. Validated by \\[IntakeService\\\
+        ], so every error is reported at once."
+    IntakeResponse:
+      required:
+      - reference
+      type: object
+      properties:
+        reference:
+          type: string
+          description: "The submission's ID, for the client to quote."
+          format: uuid
+      description: "Only a reference: no firm data, conflict information, or AI output\
+        \ reaches the client (LLD §4)."
+    MeResponse:
+      required:
+      - email
+      - firm
+      - id
+      - name
+      - role
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          description: \`lawyer\` or \`staff\`.
+          enum:
+          - lawyer
+          - staff
+        firm:
+          $ref: "#/components/schemas/FirmSummary"
+        lsoNumber:
+          type: string
+          description: Required for lawyers; null for staff.
+          nullable: true
+    ReadyResponse:
+      required:
+      - status
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - ready
+    ResolveConflictRequest:
+      type: object
+      properties:
+        resolution:
+          type: string
+          nullable: true
+          enum:
+          - no-conflict
+          - consent
+          - decline
+    SubmissionDetail:
+      required:
+      - answers
+      - answersSchemaVersion
+      - attachments
+      - client
+      - conflictMatches
+      - conflictStatus
+      - createdAt
+      - disclaimerAcknowledgedAt
+      - drafts
+      - id
+      - matterType
+      - recheckNeeded
+      - reference
+      - status
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+          format: uuid
+        matterType:
+          type: string
+          enum:
+          - pi_motor_vehicle
+          - pi_slip_and_fall
+        status:
+          type: string
+          enum:
+          - new
+          - triage
+          - conflict_review
+          - authorized
+          - drafted
+          - certified
+          - declined
+        conflictStatus:
+          type: string
+          enum:
+          - pending
+          - clear
+          - review_needed
+          - resolved
+          - failed
+        conflictCheckedAt:
+          type: string
+          format: date-time
+          nullable: true
+        recheckNeeded:
+          type: boolean
+          description: "True when the conflict list changed after the last completed\
+            \ conflict check: re-run it."
+        assignedTo:
+          type: string
+          format: uuid
+          nullable: true
+        assigneeName:
+          type: string
+          nullable: true
+        declineReason:
+          type: string
+          description: Set only when \`status\` is \`declined\`.
+          nullable: true
+          enum:
+          - conflict_of_interest
+          - outside_practice_area
+          - limitation_period_expired
+          - insufficient_merit
+          - duplicate_submission
+          - other
+        createdAt:
+          type: string
+          format: date-time
+        client:
+          $ref: "#/components/schemas/ClientInfo"
+        answers:
+          type: object
+          additionalProperties: true
+          description: "Intake answers as submitted, keyed by the matter type's question\
+            \ set."
+        answersSchemaVersion:
+          type: string
+        disclaimerAcknowledgedAt:
+          type: string
+          format: date-time
+        attachments:
+          type: array
+          description: Oldest first.
+          items:
+            $ref: "#/components/schemas/AttachmentSummary"
+        conflictMatches:
+          type: array
+          description: "Oldest first, including superseded matches."
+          items:
+            $ref: "#/components/schemas/ConflictMatchSummary"
+        authorization:
+          description: The latest lawyer authorization. Omitted when there is none.
+          nullable: true
+          allOf:
+          - $ref: "#/components/schemas/AuthorizationSummary"
+        drafts:
+          type: array
+          description: Newest version first.
+          items:
+            $ref: "#/components/schemas/DraftSummary"
+    SubmissionPage:
+      required:
+      - items
+      type: object
+      properties:
+        items:
+          type: array
+          description: Newest first.
+          items:
+            $ref: "#/components/schemas/SubmissionSummary"
+        nextCursor:
+          type: string
+          description: Pass as \`cursor\` for the next page. Omitted on the last page.
+          nullable: true
+    SubmissionSummary:
+      required:
+      - clientName
+      - conflictStatus
+      - createdAt
+      - id
+      - matterType
+      - recheckNeeded
+      - reference
+      - status
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reference:
+          type: string
+          description: The reference the client was given at intake (the submission
+            ID).
+          format: uuid
+        clientName:
+          type: string
+        matterType:
+          type: string
+          enum:
+          - pi_motor_vehicle
+          - pi_slip_and_fall
+        status:
+          type: string
+          enum:
+          - new
+          - triage
+          - conflict_review
+          - authorized
+          - drafted
+          - certified
+          - declined
+        conflictStatus:
+          type: string
+          enum:
+          - pending
+          - clear
+          - review_needed
+          - resolved
+          - failed
+        conflictCheckedAt:
+          type: string
+          format: date-time
+          nullable: true
+        recheckNeeded:
+          type: boolean
+          description: "True when the conflict list changed after the last completed\
+            \ conflict check: re-run it."
+        assignedTo:
+          type: string
+          format: uuid
+          nullable: true
+        assigneeName:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      description: A queue row. Never carries answers or other intake content. Null
+        fields are omitted.
+    TriageResponse:
+      required:
+      - id
+      - status
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          description: "The submission status after the action, e.g. \\`triage\\`."
+          enum:
+          - new
+          - triage
+          - conflict_review
+          - authorized
+          - drafted
+          - certified
+          - declined
+        assignedTo:
+          type: string
+          format: uuid
+          nullable: true
+        declineReason:
+          type: string
+          description: Set only when \`status\` is \`declined\`.
+          nullable: true
+          enum:
+          - conflict_of_interest
+          - outside_practice_area
+          - limitation_period_expired
+          - insufficient_merit
+          - duplicate_submission
+          - other
+  securitySchemes:
+    firebase:
+      type: http
+      scheme: bearer
+      bearerFormat: Firebase ID token

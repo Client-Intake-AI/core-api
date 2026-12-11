@@ -54,9 +54,21 @@ data class DeclineRequest(
 data class TriageResponse(
     val id: UUID,
     /** The submission status after the action, e.g. `triage`. */
+    @field:Schema(
+        type = "string",
+        allowableValues = ["new", "triage", "conflict_review", "authorized", "drafted", "certified", "declined"],
+    )
     val status: String,
     val assignedTo: UUID?,
     /** Set only when `status` is `declined`. */
+    @field:Schema(
+        type = "string",
+        allowableValues = [
+            "conflict_of_interest", "outside_practice_area", "limitation_period_expired", "insufficient_merit",
+            "duplicate_submission", "other",
+        ],
+        nullable = true,
+    )
     val declineReason: String?,
 )
 

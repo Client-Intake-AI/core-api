@@ -39,6 +39,7 @@ data class ConflictImportRowView(
     /** The spreadsheet row number (the header is row 1). */
     val row: Int,
     /** `add`, `update`, `unchanged`, or `error`. */
+    @field:Schema(type = "string", allowableValues = ["add", "update", "unchanged", "error"])
     val outcome: String,
     /** The row's Name cell, as given. */
     val name: String?,

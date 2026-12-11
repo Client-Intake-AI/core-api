@@ -33,6 +33,7 @@ data class MeResponse(
     val name: String,
     val email: String,
     /** `lawyer` or `staff`. */
+    @field:Schema(type = "string", allowableValues = ["lawyer", "staff"])
     val role: String,
     val firm: FirmSummary,
     /** Required for lawyers; null for staff. */

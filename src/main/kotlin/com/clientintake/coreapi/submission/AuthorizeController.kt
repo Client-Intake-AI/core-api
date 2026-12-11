@@ -38,6 +38,10 @@ data class AuthorizeRequest(
 data class AuthorizeResponse(
     val id: UUID,
     /** Always `authorized`. */
+    @field:Schema(
+        type = "string",
+        allowableValues = ["new", "triage", "conflict_review", "authorized", "drafted", "certified", "declined"],
+    )
     val status: String,
     val authorization: AuthorizationSummary,
 )
