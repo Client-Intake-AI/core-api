@@ -61,6 +61,10 @@ data class CertifyResponse(
     val version: Int,
     val submissionId: UUID,
     /** The submission's status: always `certified`. */
+    @field:Schema(
+        type = "string",
+        allowableValues = ["new", "triage", "conflict_review", "authorized", "drafted", "certified", "declined"],
+    )
     val status: String,
     val certification: CertificationSummary,
 )

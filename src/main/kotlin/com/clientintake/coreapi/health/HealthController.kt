@@ -18,12 +18,14 @@ import javax.sql.DataSource
 
 @Serdeable
 data class HealthResponse(
+    @field:Schema(type = "string", allowableValues = ["ok"])
     val status: String,
     val version: String,
 )
 
 @Serdeable
 data class ReadyResponse(
+    @field:Schema(type = "string", allowableValues = ["ready"])
     val status: String,
 )
 

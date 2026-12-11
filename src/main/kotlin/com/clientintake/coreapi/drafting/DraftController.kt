@@ -61,6 +61,7 @@ data class DraftDetail(
     val submissionId: UUID,
     val version: Int,
     /** `queued`, `running`, `completed`, or `failed`. */
+    @field:Schema(type = "string", allowableValues = ["queued", "running", "completed", "failed"])
     val status: String,
     /** Set when `status` is `failed`, e.g. `TIMEOUT`, `INVALID_OUTPUT`, `TEMPLATE_NOT_APPROVED`. */
     val errorCode: String?,

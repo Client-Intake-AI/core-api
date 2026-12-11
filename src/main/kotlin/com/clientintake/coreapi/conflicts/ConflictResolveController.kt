@@ -47,10 +47,12 @@ data class ResolveConflictRequest(
 data class ConflictResolutionResponse(
     val matchId: UUID,
     /** `no-conflict`, `consent`, or `decline`. */
+    @field:Schema(type = "string", allowableValues = ["no-conflict", "consent", "decline"])
     val resolution: String,
     val resolvedBy: UUID,
     val resolvedAt: OffsetDateTime,
     /** The submission's conflict status after this resolution: `resolved` once every current match is resolved. */
+    @field:Schema(type = "string", allowableValues = ["pending", "clear", "review_needed", "resolved", "failed"])
     val conflictStatus: String,
 )
 

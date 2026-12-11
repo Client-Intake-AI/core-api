@@ -78,11 +78,17 @@ data class ConflictRecordView(
     val id: UUID,
     val name: String,
     /** `individual` or `organization`. */
+    @field:Schema(type = "string", allowableValues = ["individual", "organization"], nullable = true)
     val entityType: String?,
     /** `current_client`, `former_client`, `adverse_party`, or `related_party`. */
+    @field:Schema(
+        type = "string",
+        allowableValues = ["current_client", "former_client", "adverse_party", "related_party"],
+    )
     val relationship: String,
     val fileNumber: String?,
     /** `open` or `closed`. */
+    @field:Schema(type = "string", allowableValues = ["open", "closed"], nullable = true)
     val matterStatus: String?,
     val dateOpened: LocalDate?,
     val dateClosed: LocalDate?,

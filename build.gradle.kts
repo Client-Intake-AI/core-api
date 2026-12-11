@@ -60,6 +60,7 @@ dependencies {
     testImplementation("ch.qos.logback:logback-classic")
     testImplementation("io.micronaut.openapi:micronaut-openapi-annotations")
     testImplementation("org.junit.jupiter:junit-jupiter-params")
+    testImplementation("org.yaml:snakeyaml")
     testImplementation("org.testcontainers:testcontainers")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.testcontainers:testcontainers-postgresql")
@@ -92,10 +93,37 @@ micronaut {
 }
 
 ksp {
-    // Spec lands at build/generated/ksp/main/resources/META-INF/swagger/core-api.yml (published by CI).
+    // Spec lands at build/generated/ksp/main/resources/META-INF/swagger/core-api.yml; a copy is committed (below).
     arg("micronaut.openapi.filename", "core-api")
     arg("micronaut.openapi.expand.api.version", project.version.toString())
 }
+
+// The spec is the contract with core-web-app (PRI-57): committed at openapi/core-api.yml, so every API change shows
+// in the PR diff and core-web-app's CI can compare against main.
+val generatedOpenApi = layout.buildDirectory.file("generated/ksp/main/resources/META-INF/swagger/core-api.yml")
+val committedOpenApi: File = file("openapi/core-api.yml")
+
+tasks.register<Copy>("updateOpenApi") {
+    group = "documentation"
+    description = "Copies the generated OpenAPI spec to openapi/core-api.yml."
+    dependsOn("kspKotlin")
+    from(generatedOpenApi)
+    into(committedOpenApi.parentFile)
+}
+
+val checkOpenApi by tasks.registering {
+    group = "verification"
+    description = "Fails when openapi/core-api.yml differs from the generated OpenAPI spec."
+    dependsOn("kspKotlin")
+    doLast {
+        val generated = generatedOpenApi.get().asFile.readText()
+        if (!committedOpenApi.exists() || committedOpenApi.readText() != generated) {
+            throw GradleException("openapi/core-api.yml is out of date: run ./gradlew updateOpenApi and commit it.")
+        }
+    }
+}
+
+tasks.check { dependsOn(checkOpenApi) }
 
 // The service version reported by GET /health.
 tasks.processResources {

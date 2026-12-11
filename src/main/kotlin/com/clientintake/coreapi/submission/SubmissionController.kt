@@ -30,8 +30,14 @@ data class SubmissionSummary(
     /** The reference the client was given at intake (the submission ID). */
     val reference: UUID,
     val clientName: String,
+    @field:Schema(type = "string", allowableValues = ["pi_motor_vehicle", "pi_slip_and_fall"])
     val matterType: String,
+    @field:Schema(
+        type = "string",
+        allowableValues = ["new", "triage", "conflict_review", "authorized", "drafted", "certified", "declined"],
+    )
     val status: String,
+    @field:Schema(type = "string", allowableValues = ["pending", "clear", "review_needed", "resolved", "failed"])
     val conflictStatus: String,
     val conflictCheckedAt: OffsetDateTime?,
     /** True when the conflict list changed after the last completed conflict check: re-run it. */
@@ -63,9 +69,11 @@ data class ClientInfo(
 data class AttachmentSummary(
     val id: UUID,
     val filename: String,
+    @field:Schema(type = "string", allowableValues = ["application/pdf", "image/jpeg", "image/png"])
     val mime: String,
     val size: Long,
     /** `pending`, `clean`, `infected`, or `failed`. Only `clean` files can be opened. */
+    @field:Schema(type = "string", allowableValues = ["pending", "clean", "infected", "failed"])
     val scanStatus: String,
     /** The form's attachment area it was uploaded in. Absent for files uploaded before categories (PRI-54). */
     @field:Schema(type = "string", allowableValues = ["police_report", "medical", "income", "photos"], nullable = true)
@@ -78,9 +86,14 @@ data class AttachmentSummary(
 data class ConflictRecordSummary(
     val id: UUID,
     val name: String,
+    @field:Schema(
+        type = "string",
+        allowableValues = ["current_client", "former_client", "adverse_party", "related_party"],
+    )
     val relationship: String,
     val fileNumber: String?,
     /** `open` or `closed`. */
+    @field:Schema(type = "string", allowableValues = ["open", "closed"], nullable = true)
     val matterStatus: String?,
     val responsibleLawyer: String?,
 )
@@ -90,12 +103,15 @@ data class ConflictMatchSummary(
     val id: UUID,
     /** The name from the intake that matched. */
     val enteredName: String,
+    @field:Schema(type = "string", allowableValues = ["name", "alias"])
     val matchedOn: String,
     /** `exact` or `possible`. */
+    @field:Schema(type = "string", allowableValues = ["exact", "possible"])
     val risk: String,
     /** The conflict list entry it matched (it may since have been deleted from the list). */
     val record: ConflictRecordSummary,
     /** `no-conflict`, `consent`, or `decline`. Omitted until a lawyer resolves the match. */
+    @field:Schema(type = "string", allowableValues = ["no-conflict", "consent", "decline"], nullable = true)
     val resolution: String?,
     val resolvedBy: UUID?,
     val resolvedAt: OffsetDateTime?,
@@ -119,6 +135,7 @@ data class DraftSummary(
     val id: UUID,
     val version: Int,
     /** `queued`, `running`, `completed`, or `failed`. */
+    @field:Schema(type = "string", allowableValues = ["queued", "running", "completed", "failed"])
     val status: String,
     /** Set when `status` is `failed`. */
     val errorCode: String?,
@@ -132,8 +149,14 @@ data class DraftSummary(
 data class SubmissionDetail(
     val id: UUID,
     val reference: UUID,
+    @field:Schema(type = "string", allowableValues = ["pi_motor_vehicle", "pi_slip_and_fall"])
     val matterType: String,
+    @field:Schema(
+        type = "string",
+        allowableValues = ["new", "triage", "conflict_review", "authorized", "drafted", "certified", "declined"],
+    )
     val status: String,
+    @field:Schema(type = "string", allowableValues = ["pending", "clear", "review_needed", "resolved", "failed"])
     val conflictStatus: String,
     val conflictCheckedAt: OffsetDateTime?,
     /** True when the conflict list changed after the last completed conflict check: re-run it. */
@@ -141,6 +164,14 @@ data class SubmissionDetail(
     val assignedTo: UUID?,
     val assigneeName: String?,
     /** Set only when `status` is `declined`. */
+    @field:Schema(
+        type = "string",
+        allowableValues = [
+            "conflict_of_interest", "outside_practice_area", "limitation_period_expired", "insufficient_merit",
+            "duplicate_submission", "other",
+        ],
+        nullable = true,
+    )
     val declineReason: String?,
     val createdAt: OffsetDateTime,
     val client: ClientInfo,
