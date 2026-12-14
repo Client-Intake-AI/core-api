@@ -31,13 +31,13 @@ private const val MAX_TRACKED_CLIENTS = 100_000L
 
 private const val NANOS_PER_SECOND = 1_000_000_000L
 
-/** A public route's own limit (`rate-limit.routes.<name>.*`): [limit] requests per [period] per client IP. */
+/** A route's own limit (`rate-limit.routes.<name>.*`): [limit] requests per [period] per client IP. */
 @EachProperty("rate-limit.routes")
 class RouteRateLimit
     @ConfigurationInject
     constructor(
         @param:Parameter val name: String,
-        /** The route as declared, e.g. `/public/intake` (all methods). */
+        /** The route as declared, e.g. `/public/intake` (all methods). Routes outside `/public/` are limited only if listed. */
         val path: String,
         val limit: Long,
         val period: Duration,
@@ -66,9 +66,10 @@ private data class BucketKey(
 )
 
 /**
- * Per-IP rate limits on every route under `/public/` (PRI-22, LLD §8.1). Each route listed under `rate-limit.routes` has
- * its own limit; any other public path (including unknown ones) shares `rate-limit.default`. Over the limit: 429
- * `RATE_LIMITED` with `Retry-After` in seconds. Firm routes (everything else) are never limited here.
+ * Per-IP rate limits on every route under `/public/` (PRI-22, LLD §8.1), and on any other route listed under
+ * `rate-limit.routes` (`/auth/register`, PRI-62). Each listed route has its own limit; any other public path (including
+ * unknown ones) shares `rate-limit.default`. Over the limit: 429 `RATE_LIMITED` with `Retry-After` in seconds. Firm
+ * routes are never limited here.
  *
  * Buckets live in memory, so each API instance limits on its own. The route is the one the router matched, not the
  * raw path, so other spellings that reach a route (`//public/intake`, `/public/intake/`) share its limit.
@@ -108,7 +109,7 @@ class PublicRateLimitFilter(
     @RequestFilter
     fun limit(request: HttpRequest<*>): HttpResponse<*>? {
         val route = (routeTemplate(request) ?: request.path).trimEnd('/')
-        if (!route.startsWith(PUBLIC_PREFIX)) return null
+        if (!route.startsWith(PUBLIC_PREFIX) && route !in rulesByPath) return null
         val rule = rulesByPath[route] ?: defaultRule
         val bucket = buckets.get(BucketKey(rule.name, clientIp.resolve(request))) { rule.newBucket() }
         val probe = bucket.tryConsumeAndReturnRemaining(1)

@@ -20,6 +20,7 @@ enum class AuditAction {
     CONFLICT_RECORD_DELETED,
     CONFLICT_IMPORT_COMMITTED,
     ATTACHMENT_INFECTED,
+    USER_REGISTERED,
     ;
 
     /** The value stored in `audit_log.action`. */
@@ -38,6 +39,7 @@ enum class AuditEntity {
     CONFLICT_IMPORT,
     DRAFT,
     ATTACHMENT,
+    APP_USER,
     ;
 
     val value: String = name.lowercase()

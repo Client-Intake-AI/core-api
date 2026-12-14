@@ -76,12 +76,18 @@ object TestPostgres {
 }
 
 /** Rolls back every applied changeset, using each changeset's rollback SQL. */
-fun rollbackAll(connection: Connection) {
+fun rollbackAll(connection: Connection) = rollback(connection, Int.MAX_VALUE)
+
+/** Rolls back the last [count] changesets. */
+fun rollback(
+    connection: Connection,
+    count: Int,
+) {
     runLiquibase(connection) { database ->
         CommandScope(*RollbackCountCommandStep.COMMAND_NAME)
             .addArgumentValue(DbUrlConnectionArgumentsCommandStep.DATABASE_ARG, database)
             .addArgumentValue("changelogFile", CHANGELOG)
-            .addArgumentValue(RollbackCountCommandStep.COUNT_ARG, Int.MAX_VALUE)
+            .addArgumentValue(RollbackCountCommandStep.COUNT_ARG, count)
             .execute()
     }
 }

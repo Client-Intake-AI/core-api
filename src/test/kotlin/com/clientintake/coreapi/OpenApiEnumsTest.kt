@@ -16,6 +16,7 @@ import com.clientintake.coreapi.db.jooq.enums.MatterType
 import com.clientintake.coreapi.db.jooq.enums.ScanStatus
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.enums.UserRole
+import com.clientintake.coreapi.db.jooq.enums.UserStatus
 import org.jooq.EnumType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -113,6 +114,7 @@ class OpenApiEnumsTest {
                 "SubmissionDetail.matterType" to literals<MatterType>(),
                 "SubmissionDetail.declineReason" to literals<DeclineReason>(),
                 "TriageResponse.status" to literals<SubmissionStatus>(),
+                "RegisterResponse.status" to listOf(UserStatus.PENDING.literal),
                 "TriageResponse.declineReason" to literals<DeclineReason>(),
                 "AuthorizeResponse.status" to literals<SubmissionStatus>(),
                 "CertifyResponse.status" to literals<SubmissionStatus>(),

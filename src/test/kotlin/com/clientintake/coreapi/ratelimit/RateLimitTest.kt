@@ -16,13 +16,14 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * Per-IP limits on `/public/` routes over HTTP. No database: requests under the limit stop at the CAPTCHA check (422),
+ * Per-IP limits on `/public/` routes and `/auth/register` over HTTP. No database: requests under the limit stop at the CAPTCHA check (422),
  * which still counts. A fresh context per test, so each starts with full buckets. The test client connects from
  * 127.0.0.1, which isn't a trusted proxy here.
  */
 @MicronautTest(rebuildContext = true)
 @Property(name = "rate-limit.routes.intake.limit", value = "2")
 @Property(name = "rate-limit.routes.attachments.limit", value = "2")
+@Property(name = "rate-limit.routes.register.limit", value = "2")
 @Property(name = "rate-limit.default.limit", value = "3")
 @Property(name = "rate-limit.default.period", value = "1h")
 class RateLimitTest {
@@ -70,6 +71,20 @@ class RateLimitTest {
 
         repeat(2) { assertEquals(422, client.send(upload()).status) }
         assertRateLimited(client.send(upload()))
+    }
+
+    @Test
+    fun `registration is limited per IP although it isn't under public`() {
+        // No token: the handler answers 401, which still counts.
+        fun register() = client.send(HttpRequest.POST("/auth/register", """{"name":"x"}""").contentType(MediaType.APPLICATION_JSON_TYPE))
+        repeat(2) { assertEquals(401, register().status) }
+
+        val response = register()
+
+        assertRateLimited(response)
+        assertTrue(response.headers[HttpHeaders.RETRY_AFTER]!!.toLong() in 1..1800)
+        // Other firm routes stay unlimited.
+        assertEquals(401, client.send(HttpRequest.GET<Any>("/auth/me")).status)
     }
 
     @Test
