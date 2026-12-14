@@ -4,6 +4,7 @@ import com.clientintake.coreapi.auth.CurrentUser
 import com.clientintake.coreapi.conflicts.decodeCursor
 import com.clientintake.coreapi.conflicts.encodeCursor
 import com.clientintake.coreapi.db.jooq.enums.UserRole
+import com.clientintake.coreapi.db.jooq.enums.UserStatus
 import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
 import com.clientintake.coreapi.error.ApiException
 import com.clientintake.coreapi.error.FieldError
@@ -19,10 +20,15 @@ import org.jooq.impl.DSL
 import java.util.UUID
 
 /**
- * The users a submission can be assigned to: the firm's active users. Both `GET /users` and the assign transition
+ * The users a submission can be assigned to: the firm's active users (approved, not disabled; never `pending` or
+ * `rejected` sign-ups). Both `GET /users` and the assign transition
  * (`SubmissionStateMachine.assign`) use this condition, so every user listed can be assigned and no other.
  */
-fun assignableUser(firmId: UUID): Condition = APP_USER.FIRM_ID.eq(firmId).and(APP_USER.DISABLED_AT.isNull)
+fun assignableUser(firmId: UUID): Condition =
+    APP_USER.FIRM_ID
+        .eq(firmId)
+        .and(APP_USER.STATUS.eq(UserStatus.ACTIVE))
+        .and(APP_USER.DISABLED_AT.isNull)
 
 /** Validated `GET /users` parameters. Bad values are 422 `VALIDATION_FAILED` per parameter, never echoing the value. */
 data class UserListQuery(

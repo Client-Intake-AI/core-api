@@ -18,7 +18,76 @@ paths:
                 $ref: "#/components/schemas/MeResponse"
         "401":
           description: "Missing, invalid, expired, or revoked token, or no active\
-            \ user"
+            \ user (unknown, rejected, or disabled)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: "`ACCOUNT_PENDING`: registered but not yet approved by a lawyer.\
+            \ Every other firm endpoint answers the same for this account."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /auth/register:
+    post:
+      tags:
+      - auth
+      summary: Register the signed-in Firebase account as a pending firm user. The
+        email comes from the token. The account has no access until a lawyer approves
+        it; until then GET /auth/me answers 403 ACCOUNT_PENDING.
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+        required: true
+      responses:
+        "201":
+          description: Registered as pending
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegisterResponse"
+        "200":
+          description: "Already registered and still pending: nothing changed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegisterResponse"
+        "401":
+          description: "Missing, invalid, expired, or revoked token, or a token with\
+            \ no email"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: "`FORBIDDEN`: the account was rejected or disabled"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`ALREADY_REGISTERED`: the account is already active, or its\
+            \ email belongs to another account"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "`VALIDATION_FAILED`: `name` is missing, blank, or over 200\
+            \ characters"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: "`RATE_LIMITED`: too many requests from this address; see `Retry-After`"
           content:
             application/json:
               schema:
@@ -2493,6 +2562,26 @@ components:
           type: string
           enum:
           - ready
+    RegisterRequest:
+      type: object
+      properties:
+        name:
+          maxLength: 200
+          minLength: 1
+          type: string
+          description: "The user's display name, 1 to 200 characters after trimming."
+          nullable: true
+    RegisterResponse:
+      required:
+      - status
+      type: object
+      properties:
+        status:
+          type: string
+          description: "Always \\`pending\\`: the account has no access until a lawyer\
+            \ approves it."
+          enum:
+          - pending
     ResolveConflictRequest:
       type: object
       properties:

@@ -1,6 +1,7 @@
 package com.clientintake.coreapi.auth.provisioning
 
 import com.clientintake.coreapi.db.jooq.enums.UserRole
+import com.clientintake.coreapi.db.jooq.enums.UserStatus
 import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
 import com.clientintake.coreapi.db.jooq.tables.references.FIRM
 import org.jooq.DSLContext
@@ -77,6 +78,7 @@ class UserProvisioning(
                     .set(APP_USER.NAME, name)
                     .set(APP_USER.EMAIL, email)
                     .set(APP_USER.ROLE, user.role)
+                    .set(APP_USER.STATUS, UserStatus.ACTIVE)
                     .set(APP_USER.LSO_NUMBER, lsoNumber)
                     .set(APP_USER.FIREBASE_UID, uid)
                     .returningResult(APP_USER.ID)

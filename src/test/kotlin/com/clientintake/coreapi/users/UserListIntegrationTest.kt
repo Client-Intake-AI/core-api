@@ -1,5 +1,6 @@
 package com.clientintake.coreapi.users
 
+import com.clientintake.coreapi.db.jooq.enums.UserStatus
 import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
 import com.clientintake.coreapi.support.Fixtures
 import com.clientintake.coreapi.support.TestPostgres
@@ -119,6 +120,23 @@ class UserListIntegrationTest : TestPropertyProvider {
         fixtures.staff(firm.id, name = "Here Staff")
 
         assertEquals(listOf("Here Staff", "Signed In"), firm.names())
+    }
+
+    @Test
+    fun `pending and rejected users don't appear and can't be assigned`() {
+        val firm = Firm()
+        val signUps =
+            listOf(UserStatus.PENDING, UserStatus.REJECTED).map { fixtures.registeredUser(firm.id, it, name = "Signed Up $it") }
+
+        assertEquals(listOf("Signed In"), firm.names())
+        signUps.forEach { userId ->
+            val submission = fixtures.submission(firm.id)
+            val response =
+                client.send(
+                    HttpRequest.POST("/submissions/$submission/assign", """{"userId":"$userId"}""").bearerAuth("valid-${firm.uid}"),
+                )
+            assertError(422, "VALIDATION_FAILED", response)
+        }
     }
 
     @Test

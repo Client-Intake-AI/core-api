@@ -80,6 +80,7 @@ class FirebaseFactory {
 
 /**
  * Verifies Firebase ID tokens, with the revocation check on so disabled and signed-out users are refused at once.
+ * Reports whether the email is verified; the caller decides whether that matters (see [TokenCheck.Valid]).
  * Created at startup (@Context) so missing or bad credentials stop the service from starting.
  */
 @Context
@@ -92,11 +93,7 @@ class FirebaseTokenVerifier(
     override fun verify(token: String): TokenCheck =
         try {
             val decoded = auth.verifyIdToken(token, true)
-            if (decoded.isEmailVerified) {
-                TokenCheck.Valid(decoded.uid)
-            } else {
-                TokenCheck.Invalid(InvalidTokenReason.EMAIL_NOT_VERIFIED)
-            }
+            TokenCheck.Valid(decoded.uid, decoded.email, decoded.isEmailVerified)
         } catch (e: FirebaseAuthException) {
             TokenCheck.Invalid(reasonFor(e.authErrorCode))
         } catch (_: IllegalArgumentException) {

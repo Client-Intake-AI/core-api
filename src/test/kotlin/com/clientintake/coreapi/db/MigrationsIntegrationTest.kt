@@ -2,6 +2,7 @@ package com.clientintake.coreapi.db
 
 import com.clientintake.coreapi.support.TestPostgres
 import com.clientintake.coreapi.support.queryColumn
+import com.clientintake.coreapi.support.rollback
 import com.clientintake.coreapi.support.rollbackAll
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
@@ -34,7 +35,7 @@ class MigrationsIntegrationTest {
         TestPostgres.emptyDatabase().connect().use { connection ->
             migrate(connection)
             assertEquals(p0Tables, appTables(connection))
-            assertEquals(15, enumTypes(connection).size)
+            assertEquals(16, enumTypes(connection).size)
 
             rollbackAll(connection)
             assertEquals(emptySet<String>(), appTables(connection))
@@ -46,6 +47,31 @@ class MigrationsIntegrationTest {
 
             migrate(connection)
             assertEquals(p0Tables, appTables(connection))
+        }
+    }
+
+    @Test
+    fun `users created before self sign-up become active and keep their role and LSO number`() {
+        TestPostgres.emptyDatabase().connect().use { connection ->
+            migrate(connection)
+            rollback(connection, 2) // 0010's two changesets
+            connection.createStatement().use {
+                it.execute("INSERT INTO firm (id, name) VALUES ('00000000-0000-0000-0000-0000000000aa', 'Firm')")
+                it.execute(
+                    "INSERT INTO app_user (firm_id, name, email, role, lso_number, firebase_uid) " +
+                        "VALUES ('00000000-0000-0000-0000-0000000000aa', 'Old Lawyer', 'old@example.test', 'lawyer', '12345A', 'old-uid')",
+                )
+            }
+
+            migrate(connection)
+
+            assertEquals(
+                listOf<Any?>("active lawyer 12345A null null"),
+                connection.queryColumn(
+                    "SELECT concat_ws(' ', status, role, lso_number, coalesce(approved_at::text, 'null'), " +
+                        "coalesce(approved_by::text, 'null')) FROM app_user WHERE firebase_uid = 'old-uid'",
+                ),
+            )
         }
     }
 

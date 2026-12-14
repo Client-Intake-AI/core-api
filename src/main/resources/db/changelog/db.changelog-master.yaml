@@ -18,3 +18,5 @@ databaseChangeLog:
       file: db/changelog/0008-attachment-category.sql
   - include:
       file: db/changelog/0009-conflict-import-preview.sql
+  - include:
+      file: db/changelog/0010-user-self-sign-up.sql

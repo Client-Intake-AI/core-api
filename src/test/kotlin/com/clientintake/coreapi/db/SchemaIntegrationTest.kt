@@ -54,7 +54,7 @@ class SchemaIntegrationTest {
     private val expectedColumns =
         mapOf(
             "firm" to "id name conflict_list_updated_at? created_at",
-            "app_user" to "id firm_id name email role lso_number? created_at firebase_uid disabled_at?",
+            "app_user" to "id firm_id name email role? lso_number? created_at firebase_uid disabled_at? status approved_at? approved_by?",
             "submission" to
                 "id firm_id matter_type client_name client_email client_phone? answers answers_schema_version " +
                 "disclaimer_acknowledged_at status conflict_status conflict_checked_at? assigned_to? created_at decline_reason?",
@@ -102,6 +102,7 @@ class SchemaIntegrationTest {
         val expected =
             setOf(
                 "app_user.firm_id -> firm",
+                "app_user.approved_by -> app_user",
                 "submission.firm_id -> firm",
                 "submission.assigned_to -> app_user",
                 "attachment.firm_id -> firm",
@@ -205,6 +206,7 @@ class SchemaIntegrationTest {
     @ParameterizedTest(name = "{0}.{1}")
     @CsvSource(
         "app_user, role",
+        "app_user, status",
         "submission, matter_type",
         "submission, status",
         "submission, conflict_status",
@@ -233,6 +235,7 @@ class SchemaIntegrationTest {
         val expected =
             mapOf(
                 "user_role" to "lawyer staff",
+                "user_status" to "pending active rejected",
                 "matter_type" to "pi_motor_vehicle pi_slip_and_fall",
                 "submission_status" to "new triage conflict_review authorized drafted certified declined",
                 "conflict_status" to "pending clear review_needed resolved failed",
@@ -310,7 +313,7 @@ class SchemaIntegrationTest {
     }
 
     @Test
-    fun `a lawyer must have an LSO number`() {
+    fun `an active lawyer must have an LSO number`() {
         val firm = fixtures.firm()
 
         fun insertUser(role: String) =
@@ -321,6 +324,32 @@ class SchemaIntegrationTest {
 
         assertSqlState("23514") { insertUser("lawyer") }
         assertDoesNotThrow { insertUser("staff") }
+    }
+
+    @Test
+    fun `an active user must have a role, a pending or rejected one needn't`() {
+        val firm = fixtures.firm()
+
+        fun insertUser(
+            status: String,
+            role: String?,
+        ) = execute(
+            "INSERT INTO app_user (firm_id, name, email, status, role, firebase_uid) VALUES ('$firm', 'User', " +
+                "'${UUID.randomUUID()}@example.test', '$status', ${role?.let { "'$it'" } ?: "NULL"}, '${UUID.randomUUID()}')",
+        )
+
+        assertSqlState("23514") { insertUser("active", null) }
+        assertDoesNotThrow { insertUser("pending", null) }
+        assertDoesNotThrow { insertUser("rejected", null) }
+        // A pending lawyer may still lack an LSO number; approval must set it.
+        assertDoesNotThrow { insertUser("pending", "lawyer") }
+    }
+
+    @Test
+    fun `a user is active unless created otherwise`() {
+        val user = fixtures.staff(fixtures.firm())
+
+        assertEquals(listOf<Any?>("active"), connection.queryColumn("SELECT status FROM app_user WHERE id = '$user'"))
     }
 
     @Test

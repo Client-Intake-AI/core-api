@@ -4,8 +4,11 @@ import com.clientintake.coreapi.auth.provisioning.FirebaseIdentityAdmin
 import com.clientintake.coreapi.auth.provisioning.NewUser
 import com.clientintake.coreapi.auth.provisioning.ProvisioningException
 import com.clientintake.coreapi.auth.provisioning.UserProvisioning
+import com.clientintake.coreapi.db.P0_FIRM_ID
 import com.clientintake.coreapi.db.jooq.enums.UserRole
+import com.clientintake.coreapi.db.jooq.enums.UserStatus
 import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
+import com.clientintake.coreapi.db.seedP0Firm
 import com.clientintake.coreapi.support.FakeTokenVerifier
 import com.clientintake.coreapi.support.Fixtures
 import com.clientintake.coreapi.support.TestPostgres
@@ -73,7 +76,10 @@ class FirebaseEmulatorIntegrationTest {
     private val provisioning = UserProvisioning(dsl, FirebaseIdentityAdmin(auth))
     private val http = HttpClient.newHttpClient()
     private val server =
-        ApplicationContext.run(EmbeddedServer::class.java, database.properties() + (EMULATOR_APP_PROPERTY to app.name), "test")
+        run {
+            seedP0Firm(connection, "Test Firm")
+            ApplicationContext.run(EmbeddedServer::class.java, database.properties() + (EMULATOR_APP_PROPERTY to app.name), "test")
+        }
 
     @AfterAll
     fun stop() {
@@ -134,7 +140,7 @@ class FirebaseEmulatorIntegrationTest {
         )
 
         val token = signIn(email, created.temporaryPassword!!)
-        assertEquals(TokenCheck.Valid(created.firebaseUid), verifier.verify(token))
+        assertEquals(TokenCheck.Valid(created.firebaseUid, email, true), verifier.verify(token))
 
         provisioning.disable(email)
 
@@ -187,7 +193,7 @@ class FirebaseEmulatorIntegrationTest {
                         .setPassword("console-pass")
                         .setEmailVerified(false),
                 ).uid
-        assertEquals(TokenCheck.Invalid(InvalidTokenReason.EMAIL_NOT_VERIFIED), verifier.verify(signIn(email, "console-pass")))
+        assertEquals(TokenCheck.Valid(uid, email, false), verifier.verify(signIn(email, "console-pass")))
 
         val linked = provisioning.create(NewUser(Fixtures(dsl).firm(), email, "Jane Lawyer", UserRole.LAWYER, "12345A"))
 
@@ -198,7 +204,7 @@ class FirebaseEmulatorIntegrationTest {
         assertEquals("Jane Lawyer", account.displayName)
         assertEquals(listOf("password"), providers(uid))
         val token = signIn(email, "console-pass")
-        assertEquals(TokenCheck.Valid(uid), verifier.verify(token))
+        assertEquals(TokenCheck.Valid(uid, email, true), verifier.verify(token))
         assertEquals(200, authMeStatus(token))
     }
 
@@ -216,7 +222,7 @@ class FirebaseEmulatorIntegrationTest {
         assertNull(linked.temporaryPassword)
         assertEquals(listOf("google.com"), providers(uid))
         val token = signInWithGoogle(googleId, email)
-        assertEquals(TokenCheck.Valid(uid), verifier.verify(token))
+        assertEquals(TokenCheck.Valid(uid, email, true), verifier.verify(token))
         assertEquals(200, authMeStatus(token))
     }
 
@@ -247,17 +253,36 @@ class FirebaseEmulatorIntegrationTest {
     }
 
     @Test
-    fun `a token for an unverified email is refused`() {
+    fun `an email and password sign-up registers as pending and gets ACCOUNT_PENDING, not access`() {
         val email = "${UUID.randomUUID()}@example.test"
-        auth.createUser(
-            UserRecord
-                .CreateRequest()
-                .setEmail(email)
-                .setPassword("unverified-pass")
-                .setEmailVerified(false),
+        // What the browser's createUserWithEmailAndPassword does: the email stays unverified (P0 sends no email).
+        emulatorCall(
+            "POST",
+            "/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake",
+            """{"email":"$email","password":"signup-pass","returnSecureToken":true}""",
         )
+        val token = signIn(email, "signup-pass")
+        val uid = auth.getUserByEmail(email).uid
+        assertEquals(TokenCheck.Valid(uid, email, false), verifier.verify(token))
+        assertEquals(401, authMeStatus(token)) // not registered yet
 
-        assertEquals(TokenCheck.Invalid(InvalidTokenReason.EMAIL_NOT_VERIFIED), verifier.verify(signIn(email, "unverified-pass")))
+        val register =
+            http.send(
+                HttpRequest
+                    .newBuilder(server.uri.resolve("/auth/register"))
+                    .header("Authorization", "Bearer $token")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"name":"Sam Signup"}"""))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+
+        assertEquals(201, register.statusCode(), register.body())
+        val row = dsl.selectFrom(APP_USER).where(APP_USER.FIREBASE_UID.eq(uid)).fetchSingle()
+        assertEquals(UserStatus.PENDING, row.status)
+        assertEquals(email, row.email)
+        assertEquals(P0_FIRM_ID, row.firmId)
+        assertEquals(403, authMeStatus(token))
     }
 
     @Test

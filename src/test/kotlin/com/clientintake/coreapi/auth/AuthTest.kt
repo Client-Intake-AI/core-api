@@ -52,7 +52,7 @@ class AuthTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["expired", "revoked", "unverified-email", "garbage"])
+    @ValueSource(strings = ["expired", "revoked", "garbage"])
     fun `a token the verifier refuses returns 401`(token: String) {
         val response = client.send(HttpRequest.GET<Any>("/auth/me").bearerAuth(token))
 

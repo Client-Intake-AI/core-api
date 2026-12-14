@@ -9,6 +9,7 @@ import com.clientintake.coreapi.db.jooq.enums.DraftStatus
 import com.clientintake.coreapi.db.jooq.enums.MatterType
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.enums.UserRole
+import com.clientintake.coreapi.db.jooq.enums.UserStatus
 import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
 import com.clientintake.coreapi.db.jooq.tables.references.ATTACHMENT
 import com.clientintake.coreapi.db.jooq.tables.references.CERTIFICATION
@@ -69,6 +70,24 @@ class Fixtures(
             .set(APP_USER.EMAIL, "${UUID.randomUUID()}@example.test")
             .set(APP_USER.ROLE, role)
             .set(APP_USER.LSO_NUMBER, if (role == UserRole.LAWYER) "12345A" else null)
+            .set(APP_USER.FIREBASE_UID, firebaseUid)
+            .returningResult(APP_USER.ID)
+            .fetchSingle()
+            .value1()!!
+
+    /** A self-registered user with no role, in [status] (`pending` or `rejected`). The email is [fakeTokenEmail]. */
+    fun registeredUser(
+        firmId: UUID,
+        status: UserStatus,
+        firebaseUid: String = UUID.randomUUID().toString(),
+        name: String = "Signed Up",
+    ): UUID =
+        dsl
+            .insertInto(APP_USER)
+            .set(APP_USER.FIRM_ID, firmId)
+            .set(APP_USER.NAME, name)
+            .set(APP_USER.EMAIL, fakeTokenEmail(firebaseUid))
+            .set(APP_USER.STATUS, status)
             .set(APP_USER.FIREBASE_UID, firebaseUid)
             .returningResult(APP_USER.ID)
             .fetchSingle()

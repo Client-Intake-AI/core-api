@@ -9,10 +9,18 @@ interface TokenVerifier {
 }
 
 sealed interface TokenCheck {
-    /** The token is genuine, current, not revoked, and for a verified email. [uid] is the Firebase user ID. */
+    /**
+     * The token is genuine, current, and not revoked. [uid] is the Firebase user ID. The email may be unverified: only
+     * `POST /auth/register` accepts that; [BearerTokenAuthenticationFetcher] refuses it for every other endpoint.
+     */
     data class Valid(
         val uid: String,
-    ) : TokenCheck
+        val email: String?,
+        val emailVerified: Boolean,
+    ) : TokenCheck {
+        /** Leaves out the email (personal information). */
+        override fun toString() = "Valid(uid=$uid, emailVerified=$emailVerified)"
+    }
 
     /** The token was refused. Only [reason] may be logged: never the token or its claims. */
     data class Invalid(
