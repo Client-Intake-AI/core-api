@@ -1442,8 +1442,219 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
       security:
       - firebase: []
+  /users/pending:
+    get:
+      tags:
+      - users
+      summary: "List the signed-in lawyer's firm's pending sign-ups, oldest first,\
+        \ with cursor pagination. Lawyers only."
+      operationId: listPendingUsers
+      parameters:
+      - name: limit
+        in: query
+        explode: false
+        schema:
+          maximum: 100
+          minimum: 1
+          type: integer
+          nullable: true
+          default: 25
+      - name: cursor
+        in: query
+        description: The `nextCursor` of the previous page
+        explode: false
+        schema:
+          type: string
+          nullable: true
+      responses:
+        "200":
+          description: A page of pending users
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUserPage"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: "`FORBIDDEN`: not a lawyer"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "`VALIDATION_FAILED`: a parameter has an invalid value (an\
+            \ error per parameter)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /users/{id}/approve:
+    post:
+      tags:
+      - users
+      summary: "Approve a pending sign-up as lawyer (with their LSO number) or staff,\
+        \ and mark their sign-in email verified. Lawyers only; no LSO number check\
+        \ for the approving lawyer."
+      operationId: approveUser
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApproveRequest"
+        required: true
+      responses:
+        "200":
+          description: The user is active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApprovedUserView"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: "`FORBIDDEN`: not a lawyer, or the user belongs to another\
+            \ firm"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "`NOT_FOUND`: no such user"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`INVALID_STATE`: the user isn't pending (this includes yourself)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "`VALIDATION_FAILED`: `role` is not lawyer or staff, or `lsoNumber`\
+            \ is missing for a lawyer"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: "`IDENTITY_UPDATE_FAILED`: the sign-in account couldn't be\
+            \ updated; nothing was saved, try again"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
+  /users/{id}/reject:
+    post:
+      tags:
+      - users
+      summary: "Reject a pending sign-up: it stays rejected (never deleted), and its\
+        \ sign-in account is disabled and signed out. Rejecting an already rejected\
+        \ user retries only the sign-in account step. Lawyers only."
+      operationId: rejectUser
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: The user is rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RejectedUserView"
+        "401":
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: "`FORBIDDEN`: not a lawyer, or the user belongs to another\
+            \ firm"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: "`NOT_FOUND`: no such user"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "`INVALID_STATE`: the user is active (this includes yourself)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: "`IDENTITY_UPDATE_FAILED`: the user is rejected, but the sign-in\
+            \ account couldn't be disabled; retry the reject"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - firebase: []
 components:
   schemas:
+    ApproveRequest:
+      type: object
+      properties:
+        role:
+          type: string
+          nullable: true
+          enum:
+          - lawyer
+          - staff
+        lsoNumber:
+          type: string
+          description: "Required for a lawyer (trimmed, not blank); ignored for staff."
+          nullable: true
+    ApprovedUserView:
+      required:
+      - id
+      - name
+      - role
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+          - lawyer
+          - staff
+        lsoNumber:
+          type: string
+          description: Set for a lawyer; omitted for staff.
+          nullable: true
     AssignRequest:
       required:
       - userId
@@ -2553,6 +2764,39 @@ components:
           type: string
           description: Required for lawyers; null for staff.
           nullable: true
+    PendingUserPage:
+      required:
+      - items
+      type: object
+      properties:
+        items:
+          type: array
+          description: Oldest registration first.
+          items:
+            $ref: "#/components/schemas/PendingUserView"
+        nextCursor:
+          type: string
+          description: Pass as \`cursor\` for the next page. Omitted on the last page.
+          nullable: true
+    PendingUserView:
+      required:
+      - email
+      - id
+      - name
+      - registeredAt
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        registeredAt:
+          type: string
+          format: date-time
+      description: A self sign-up awaiting a lawyer's approval (PRI-63).
     ReadyResponse:
       required:
       - status
@@ -2582,6 +2826,20 @@ components:
             \ approves it."
           enum:
           - pending
+    RejectedUserView:
+      required:
+      - id
+      - status
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          description: Always \`rejected\`.
+          enum:
+          - rejected
     ResolveConflictRequest:
       type: object
       properties:

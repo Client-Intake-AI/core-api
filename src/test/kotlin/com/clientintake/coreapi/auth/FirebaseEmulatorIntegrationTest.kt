@@ -1,6 +1,7 @@
 package com.clientintake.coreapi.auth
 
 import com.clientintake.coreapi.auth.provisioning.FirebaseIdentityAdmin
+import com.clientintake.coreapi.auth.provisioning.IdentityAdmin
 import com.clientintake.coreapi.auth.provisioning.NewUser
 import com.clientintake.coreapi.auth.provisioning.ProvisioningException
 import com.clientintake.coreapi.auth.provisioning.UserProvisioning
@@ -9,6 +10,7 @@ import com.clientintake.coreapi.db.jooq.enums.UserRole
 import com.clientintake.coreapi.db.jooq.enums.UserStatus
 import com.clientintake.coreapi.db.jooq.tables.references.APP_USER
 import com.clientintake.coreapi.db.seedP0Firm
+import com.clientintake.coreapi.support.FakeIdentityAdmin
 import com.clientintake.coreapi.support.FakeTokenVerifier
 import com.clientintake.coreapi.support.Fixtures
 import com.clientintake.coreapi.support.TestPostgres
@@ -285,6 +287,50 @@ class FirebaseEmulatorIntegrationTest {
         assertEquals(403, authMeStatus(token))
     }
 
+    private fun post(
+        path: String,
+        token: String,
+        json: String,
+    ): HttpResponse<String> =
+        http.send(
+            HttpRequest
+                .newBuilder(server.uri.resolve(path))
+                .header("Authorization", "Bearer $token")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build(),
+            HttpResponse.BodyHandlers.ofString(),
+        )
+
+    @Test
+    fun `a lawyer's approval verifies a sign-up's email, so their next token gets in`() {
+        val lawyerEmail = "${UUID.randomUUID()}@example.test"
+        val lawyer = provisioning.create(NewUser(P0_FIRM_ID, lawyerEmail, "Lee Lawyer", UserRole.LAWYER, "12345A"))
+        val lawyerToken = signIn(lawyerEmail, lawyer.temporaryPassword!!)
+        val email = "${UUID.randomUUID()}@example.test"
+        emulatorCall(
+            "POST",
+            "/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake",
+            """{"email":"$email","password":"signup-pass","returnSecureToken":true}""",
+        )
+        assertEquals(201, post("/auth/register", signIn(email, "signup-pass"), """{"name":"Sam Signup"}""").statusCode())
+        val uid = auth.getUserByEmail(email).uid
+        val id =
+            dsl
+                .select(APP_USER.ID)
+                .from(APP_USER)
+                .where(APP_USER.FIREBASE_UID.eq(uid))
+                .fetchSingle()
+                .value1()!!
+
+        val approve = post("/users/$id/approve", lawyerToken, """{"role":"staff"}""")
+
+        assertEquals(200, approve.statusCode(), approve.body())
+        assertTrue(auth.getUser(uid).isEmailVerified)
+        // The verified flag is a token claim: the browser refreshes its token after approval.
+        assertEquals(200, authMeStatus(signIn(email, "signup-pass")))
+    }
+
     @Test
     fun `a forged or garbage token is refused`() {
         assertEquals(TokenCheck.Invalid(InvalidTokenReason.INVALID), verifier.verify("not.a.jwt"))
@@ -301,3 +347,11 @@ private const val EMULATOR_APP_PROPERTY = "test.emulator-firebase-app"
 class EmulatorTokenVerifier(
     @Value("\${$EMULATOR_APP_PROPERTY}") appName: String,
 ) : TokenVerifier by FirebaseTokenVerifier(FirebaseAuth.getInstance(FirebaseApp.getInstance(appName)))
+
+/** The real account administration against the emulator, in place of [FakeIdentityAdmin], for the same server. */
+@Singleton
+@Replaces(FakeIdentityAdmin::class)
+@Requires(property = EMULATOR_APP_PROPERTY)
+class EmulatorIdentityAdmin(
+    @Value("\${$EMULATOR_APP_PROPERTY}") appName: String,
+) : IdentityAdmin by FirebaseIdentityAdmin(FirebaseAuth.getInstance(FirebaseApp.getInstance(appName)))
