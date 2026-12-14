@@ -175,6 +175,13 @@ class AuthIntegrationTest : TestPropertyProvider {
     }
 
     private object NoOpIdentityAdmin : IdentityAdmin {
+        override fun findUserByEmail(email: String) = error("not used")
+
+        override fun markEmailVerified(
+            uid: String,
+            name: String,
+        ) = error("not used")
+
         override fun createUser(
             email: String,
             name: String,

@@ -19,8 +19,11 @@ data class NewUser(
 data class ProvisionedUser(
     val id: UUID,
     val firebaseUid: String,
-    /** Shown once to the admin, who hands it to the user. Never stored or logged. */
-    val temporaryPassword: String,
+    /**
+     * Shown once to the admin, who hands it to the user. Never stored or logged. Null when an existing Firebase
+     * account was linked: its user keeps signing in as before (password or Google).
+     */
+    val temporaryPassword: String?,
 )
 
 /** A provisioning request that can't be carried out. The message names the problem, not secrets. */
@@ -30,6 +33,7 @@ class ProvisioningException(
 
 /**
  * Creates and disables firm users (LLD §2.2). Sends no email: the admin hands over the temporary password.
+ * An email that already has a Firebase account (made in the console, or by Google sign-in) is linked instead.
  * A user exists in both Firebase and `app_user`, or in neither.
  */
 class UserProvisioning(
@@ -50,8 +54,21 @@ class UserProvisioning(
             throw ProvisioningException("A user with that email already exists")
         }
 
-        val password = temporaryPassword()
-        val uid = identity.createUser(email, name, password)
+        val existing = identity.findUserByEmail(email)
+        if (existing?.disabled == true) {
+            throw ProvisioningException(
+                "The Firebase account for that email is disabled. Enable or delete it in the Firebase console, then try again",
+            )
+        }
+        val password = if (existing == null) temporaryPassword() else null
+        val uid =
+            if (existing == null) {
+                identity.createUser(email, name, password!!)
+            } else {
+                // The token check requires a verified email; console-created accounts aren't.
+                identity.markEmailVerified(existing.uid, name)
+                existing.uid
+            }
         val id =
             try {
                 dsl
@@ -66,8 +83,8 @@ class UserProvisioning(
                     .fetchSingle()
                     .value1()!!
             } catch (e: Exception) {
-                // Don't leave a Firebase account with no local user behind.
-                runCatching { identity.deleteUser(uid) }.onFailure { e.addSuppressed(it) }
+                // Don't leave a Firebase account with no local user behind; one we linked was there before us.
+                if (existing == null) runCatching { identity.deleteUser(uid) }.onFailure { e.addSuppressed(it) }
                 throw e
             }
         return ProvisionedUser(id, uid, password)
