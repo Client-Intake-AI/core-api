@@ -35,6 +35,7 @@ internal fun parseOptions(
 /**
  * `./gradlew provisionUser --args="create --email=... --name='Jane Doe' --role=lawyer --lso-number=12345A"`.
  * Prints the temporary password once on stdout, for the admin to hand over; it is never logged or stored.
+ * An email that already has a Firebase account is linked to it, and no password is printed.
  */
 fun main(args: Array<String>) {
     exitIfEnvMissing(DATABASE_REQUIRED_ENV + FIREBASE_REQUIRED_ENV)
@@ -55,9 +56,10 @@ fun main(args: Array<String>) {
     }
 }
 
-private fun run(
+internal fun run(
     provisioning: UserProvisioning,
     args: List<String>,
+    out: (String) -> Unit = ::println,
 ) {
     when (args.firstOrNull()) {
         "create" -> {
@@ -75,13 +77,18 @@ private fun run(
                 provisioning.create(
                     NewUser(firmId, options["email"].orEmpty(), options["name"].orEmpty(), role, options["lso-number"]),
                 )
-            println("Created user ${created.id} (Firebase uid ${created.firebaseUid}).")
-            println("Temporary password (shown once; hand it to the user): ${created.temporaryPassword}")
+            if (created.temporaryPassword == null) {
+                out("Linked existing Firebase account ${created.firebaseUid} to user ${created.id}.")
+                out("No password was set: the user signs in as before, with their own password or Google.")
+            } else {
+                out("Created user ${created.id} (Firebase uid ${created.firebaseUid}).")
+                out("Temporary password (shown once; hand it to the user): ${created.temporaryPassword}")
+            }
         }
         "disable" -> {
             val email = parseOptions(args.drop(1), setOf("email"))["email"] ?: throw ProvisioningException("--email is required")
             if (!provisioning.disable(email)) throw ProvisioningException("No user with that email")
-            println("Disabled; their next request is refused.")
+            out("Disabled; their next request is refused.")
         }
         else -> throw ProvisioningException("Expected create or disable")
     }

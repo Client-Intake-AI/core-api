@@ -45,6 +45,22 @@ ssh <user>@<server-ip> 'docker tag core-api:previous core-api:latest && cd /opt/
 
 Migrations only go forward. If the bad release added a changeset, the old image still runs against the new schema. Fix forward with a new changeset instead of editing the merged one.
 
+## Add a firm user
+
+A firm user needs an `app_user` row (firm, role, LSO number) linked to their Firebase account, or core-api refuses their sign-in (401). Run `provisionUser` on the server, from `/opt/core-api`, with the image and environment of the `api` service:
+
+```bash
+docker compose run --rm --no-deps --entrypoint java api \
+  -cp /home/app/application.jar com.clientintake.coreapi.auth.provisioning.ProvisionUserCommandKt \
+  create --email=<email> --name='<full name>' --role=lawyer --lso-number=<LSO number>
+```
+
+Use `--role=staff` (no `--lso-number`) for staff, and `disable --email=<email>` to disable a user.
+
+- **No Firebase account for the email yet:** it creates one and prints a temporary password once. Hand it to the user.
+- **The email already has a Firebase account** (made in the Firebase console, or by signing in with Google): it links that account, marks its email verified, and prints no password. The user signs in as before, with their existing password or Google (the portal has no Google button until core-web-app adds one, PRI-60).
+- **The Firebase account is disabled:** it refuses. Enable or delete the account in the Firebase console, then run it again.
+
 ## Notes
 
 - Never commit `.env` or the Firebase service account key. Secrets live only in `/opt/core-api/.env` on the server.

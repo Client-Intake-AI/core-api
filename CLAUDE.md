@@ -26,7 +26,7 @@ JDK 25 is required: the Micronaut 5 Gradle plugin won't run on older JDKs. Local
 - Run worker locally (needs the `clamav` service from compose, which takes about a minute to load signatures): `docker compose up -d && set -a && . ./.env && set +a && ./gradlew runWorker` (first time: `cp .env.example .env`)
 - Apply migrations locally: `docker compose up -d && set -a && . ./.env && set +a && ./gradlew migrate`
 - Seed the P0 firm (idempotent, run after migrate): `./gradlew seed --args="<firm name>"` (same env as migrate)
-- Create or disable a firm user (Firebase + `app_user`): `./gradlew provisionUser --args="create --email=a@firm.test --name='Jane Doe' --role=lawyer --lso-number=12345A"` or `--args="disable --email=a@firm.test"`. Prints the temporary password once. Same env as the API.
+- Create or disable a firm user (Firebase + `app_user`): `./gradlew provisionUser --args="create --email=a@firm.test --name='Jane Doe' --role=lawyer --lso-number=12345A"` or `--args="disable --email=a@firm.test"`. Prints the temporary password once. If the email already has a Firebase account (made in the console, or by Google sign-in), `create` links it instead: marks its email verified, sets the display name, leaves its password and providers alone, and prints no password. A disabled Firebase account is refused. Same env as the API.
 - Regenerate jOOQ classes: `./gradlew generateJooq`. Runs automatically before compiling, whenever the changelog changes.
 - Update the committed OpenAPI spec after an API change: `./gradlew updateOpenApi` (`./gradlew build` fails until you do).
 
@@ -107,7 +107,7 @@ Built in PRI-13 (`auth/`).
 - Handlers that touch the database are `@ExecuteOn(TaskExecutors.BLOCKING)`. The `DSLContext` bean comes from `micronaut-jooq`.
 - Config: `FIREBASE_PROJECT_ID` and `FIREBASE_SERVICE_ACCOUNT` (base64 service account JSON). `FIREBASE_AUTH_EMULATOR_HOST` switches to the Auth emulator (`firebase-auth` in `compose.yaml`, built from `docker/firebase-auth-emulator`); the API accepts it only in the `dev` or `test` Micronaut environment, because the emulator accepts forged tokens.
 - Tests: Micronaut tests get `FakeTokenVerifier` (`Bearer valid-<uid>` is accepted; `expired`, `revoked`, anything else refused). Create users with `Fixtures.lawyer(firm, uid)` / `Fixtures.staff(firm, uid)`. `FirebaseEmulatorIntegrationTest` is the only test that runs the real Admin SDK, against the emulator.
-- Users are created and disabled only through `provisionUser` (`UserProvisioning`): a user exists in both Firebase and `app_user`, or in neither.
+- Users are created (or linked to an existing Firebase account) and disabled only through `provisionUser` (`UserProvisioning`): a user exists in both Firebase and `app_user`, or in neither. If the `app_user` insert fails, it deletes the Firebase account only if it created it; a linked account keeps everything but the verified flag and display name it set. Firebase calls go through `IdentityAdmin` (`findUserByEmail`, `createUser`, `markEmailVerified`, …) so tests can fake them.
 
 ## Audit log
 
