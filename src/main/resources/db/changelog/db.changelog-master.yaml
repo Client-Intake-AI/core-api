@@ -20,3 +20,5 @@ databaseChangeLog:
       file: db/changelog/0009-conflict-import-preview.sql
   - include:
       file: db/changelog/0010-user-self-sign-up.sql
+  - include:
+      file: db/changelog/0011-user-approval.sql

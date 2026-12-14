@@ -21,6 +21,8 @@ enum class AuditAction {
     CONFLICT_IMPORT_COMMITTED,
     ATTACHMENT_INFECTED,
     USER_REGISTERED,
+    USER_APPROVED,
+    USER_REJECTED,
     ;
 
     /** The value stored in `audit_log.action`. */
@@ -74,6 +76,7 @@ val AUDIT_METADATA_KEYS: Set<String> =
         "rowsFailed",
         "changedFields",
         "scanFinding",
+        "role",
     )
 
 /**

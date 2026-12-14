@@ -84,6 +84,8 @@ class AuditMetadataTest {
                 "conflict_import_committed",
                 "attachment_infected",
                 "user_registered",
+                "user_approved",
+                "user_rejected",
             ),
             AuditAction.entries.map { it.value },
         )

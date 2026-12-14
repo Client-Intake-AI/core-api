@@ -59,7 +59,7 @@ These cut across every ticket. Breaking one is a bug even if the ticket's tests 
    - The Form 14A shell is deterministic code, never model output.
    - Store the model, prompt version, and template version with every draft.
    - The signature block stays blank. Drafts are labelled DRAFT until a lawyer certifies.
-9. **Lawyer-only actions** (resolve, authorize, certify) need the `lawyer` role, and the LSO number sent must match the one on the lawyer's profile.
+9. **Lawyer-only actions** (resolve, authorize, certify) need the `lawyer` role, and the LSO number sent must match the one on the lawyer's profile. Approving and rejecting sign-ups (PRI-63) are lawyer-only too, with **no** LSO number check (decision of 13 Dec 2026).
 10. **No email or SMS sending** in P0.
 11. **Secrets come from the environment only.** Nothing secret in the repo, tests, or logs.
 12. **Data stays in Canada.** Don't add an external service that stores or processes client data without flagging data residency.
@@ -111,15 +111,26 @@ Built in PRI-13 (`auth/`).
 
 ## Self sign-up
 
-`auth/UserRegistration.kt` and `POST /auth/register` in `AuthController` (PRI-62). Product decision of 13 Dec 2026: anyone may sign up for the firm portal, but the account has no access until a lawyer approves it. Approve and reject are PRI-63.
+`auth/UserRegistration.kt` and `POST /auth/register` in `AuthController` (PRI-62). Product decision of 13 Dec 2026: anyone may sign up for the firm portal, but the account has no access until a lawyer approves it. Approve and reject are PRI-63 (see "Sign-up approval").
 
-- Lifecycle (`app_user.status`, Postgres enum `user_status`): `pending` → `active` (approved) or `rejected`. Existing and provisioned users are `active`. A pending user has no role; the database requires a role, and an LSO number for lawyers, only when `active` (`app_user_active_has_role`, `app_user_active_lawyer_has_lso_number`). `approved_at` and `approved_by` are for PRI-63.
+- Lifecycle (`app_user.status`, Postgres enum `user_status`): `pending` → `active` (approved) or `rejected`. Existing and provisioned users are `active`. A pending user has no role; the database requires a role, and an LSO number for lawyers, only when `active` (`app_user_active_has_role`, `app_user_active_lawyer_has_lso_number`). `approved_at` and `approved_by` are set on approval (PRI-63).
 - The browser creates the Firebase account (email and password, or Google), then calls `POST /auth/register` `{ name }` with its ID token. It creates a `pending` user in `P0_FIRM_ID` with the email from the token (never from the body) and one `user_registered` event (entity `app_user`, actor the new user, no metadata) in the same transaction: 201 `{ status: "pending" }`. Again while pending: 200, nothing written. Already active, or the email (case-insensitive) belongs to another uid: 409 `ALREADY_REGISTERED`. Rejected or disabled: 403. No or bad token, or no email in it: 401. `name` trimmed, 1–200 characters, else 422 `VALIDATION_FAILED` on `name` (checked after the token).
 - It is `IS_ANONYMOUS` at the security layer, because the fetcher can't authenticate a user who isn't active, and reads and verifies the bearer token itself. It is the **only endpoint that accepts an unverified email**: P0 sends no email (rule 10), so the lawyer's approval stands in for verification. Every other endpoint refuses an unverified token with 401, except that a pending user gets `ACCOUNT_PENDING`, which grants nothing. So approval (PRI-63) must also mark the Firebase email verified (`IdentityAdmin.markEmailVerified`), or an email-and-password user stays locked out.
 - Until approved, `GET /auth/me` and every other secured route answer 403 `ACCOUNT_PENDING`. Rejected, disabled, and unknown accounts get 401. Pending and rejected users never appear in `GET /users` and can't be assigned (`assignableUser`).
 - Rate limited per IP (`rate-limit.routes.register`, 10/h by default, `RATE_LIMIT_REGISTER_*`), through the same filter as the public routes.
 - Logs carry the new user's ID only; never the email, name, or Firebase uid.
 - Tests: `RegisterIntegrationTest`, `PendingAccountIntegrationTest` (every route from the router, so new endpoints are covered), and an email-and-password sign-up against the emulator in `FirebaseEmulatorIntegrationTest`. `Fixtures.registeredUser(firm, status, uid)` makes a pending or rejected user.
+
+## Sign-up approval
+
+`users/UserApproval.kt`, endpoints in `UserController` (PRI-63). Lawyer only (`requireLawyer`, no LSO number check, rule 9); not gated endpoints, so not through the guard. The target user is loaded within the firm (404 missing, 403 another firm), locked `FOR UPDATE`, and must be `pending` (409 `INVALID_STATE`; this also refuses acting on yourself, since you are active).
+
+- `GET /users/pending`: the firm's pending users `{ id, name, email, registeredAt }` (`registeredAt` = `created_at`), oldest first, keyset-paginated like `GET /users` (the cursor holds only the last user's ID).
+- `POST /users/:id/approve` `{ role, lsoNumber? }` → 200 `{ id, name, role, lsoNumber? }`. `role` is `lawyer` or `staff` (422 `VALIDATION_FAILED` on `role`); a lawyer needs a non-blank `lsoNumber` (trimmed; 422 on `lsoNumber`), staff get none (ignored). One transaction: status `active`, role, LSO number, `approved_at`, `approved_by`, one `user_approved` event (entity `app_user`, metadata `role`), then `IdentityAdmin.markEmailVerified` **before commit**. If Firebase fails, everything rolls back: 502 `IDENTITY_UPDATE_FAILED`. The verified flag is a token claim, so the browser must refresh the user's ID token after approval.
+- `POST /users/:id/reject` → 200 `{ id, status: "rejected" }`. Local first, as `UserProvisioning.disable`: status `rejected` and one `user_rejected` event (no metadata) commit, then `IdentityAdmin.disableUser` (disable and revoke). If Firebase fails the user stays rejected (already refused with 401) and the answer is 502 `IDENTITY_UPDATE_FAILED`. **Exception to the 409 rule:** rejecting an already rejected user retries only the Firebase step and returns 200, with no second event. Rejected users are never deleted.
+- `IdentityAdmin` is a bean in the API (`FirebaseFactory.identityAdmin`); Micronaut tests get `FakeIdentityAdmin` (`failing = true` makes every call throw), and `FirebaseEmulatorIntegrationTest`'s server the real one against the emulator.
+- Logs carry user IDs and the role only: never the name, email, LSO number, Firebase uid, or the Firebase exception's message.
+- Tests: `UserApprovalIntegrationTest` (caller × target status × endpoint table, approve, reject, pagination, no client data), and approve → `/auth/me` 200 in `FirebaseEmulatorIntegrationTest`.
 
 ## Audit log
 
@@ -432,7 +443,7 @@ External blockers (build against fakes until resolved): counsel review of the PR
 
 | Area | Tickets |
 | -- | -- |
-| Foundation | PRI-7 scaffold · PRI-8 schema · PRI-12 audit log · PRI-13 auth · PRI-14 job queue · PRI-62 self sign-up |
+| Foundation | PRI-7 scaffold · PRI-8 schema · PRI-12 audit log · PRI-13 auth · PRI-14 job queue · PRI-62 self sign-up · PRI-63 sign-up approval |
 | Intake | PRI-17 intake endpoint · PRI-22 CAPTCHA/rate limits · PRI-23 attachments · PRI-27 malware scan |
 | Triage and queue | PRI-18 state machine/triage · PRI-20 submission list/detail · PRI-52 firm user list (for M2's PRI-45) |
 | Conflicts | PRI-9 matching engine · PRI-19 conflict list · PRI-24 Excel import · PRI-25 check job/re-run |

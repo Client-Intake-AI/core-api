@@ -137,6 +137,9 @@ class OpenApiEnumsTest {
                 "ElementAssessment.status" to elementStatuses,
                 "MeResponse.role" to literals<UserRole>(),
                 "FirmUserView.role" to literals<UserRole>(),
+                "ApproveRequest.role" to literals<UserRole>(),
+                "ApprovedUserView.role" to literals<UserRole>(),
+                "RejectedUserView.status" to listOf(UserStatus.REJECTED.literal),
                 "HealthResponse.status" to listOf("ok"),
                 "ReadyResponse.status" to listOf("ready"),
                 // Requests

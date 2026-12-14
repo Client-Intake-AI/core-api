@@ -1,5 +1,7 @@
 package com.clientintake.coreapi.auth
 
+import com.clientintake.coreapi.auth.provisioning.FirebaseIdentityAdmin
+import com.clientintake.coreapi.auth.provisioning.IdentityAdmin
 import com.google.auth.oauth2.AccessToken
 import com.google.auth.oauth2.GoogleCredentials
 import com.google.firebase.FirebaseApp
@@ -76,6 +78,11 @@ class FirebaseFactory {
 
     @Singleton
     fun firebaseAuth(app: FirebaseApp): FirebaseAuth = FirebaseAuth.getInstance(app)
+
+    /** Account changes for approve and reject (PRI-63). Micronaut tests get a fake instead. */
+    @Singleton
+    @Requires(notEnv = ["test"])
+    fun identityAdmin(auth: FirebaseAuth): IdentityAdmin = FirebaseIdentityAdmin(auth)
 }
 
 /**
