@@ -7,12 +7,14 @@ import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.tables.references.DRAFT
 import com.clientintake.coreapi.db.jooq.tables.references.JOB
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
+import com.clientintake.coreapi.intake.IntakeQuestion
 import com.clientintake.coreapi.jobs.Job
 import com.clientintake.coreapi.jobs.JobFailedException
 import com.clientintake.coreapi.jobs.JobHandler
 import com.clientintake.coreapi.llm.LlmException
 import com.clientintake.coreapi.submission.SubmissionEvent
 import com.clientintake.coreapi.submission.SubmissionStateMachine
+import io.micronaut.core.type.Argument
 import io.micronaut.json.JsonMapper
 import io.micronaut.json.tree.JsonNode
 import jakarta.inject.Singleton
@@ -38,7 +40,7 @@ private class DraftJobInput(
     val clientName: String,
     val matterType: MatterType,
     val answers: JsonNode,
-    val answersSchemaVersion: String,
+    val questions: List<IntakeQuestion>,
     val placeOfTrial: String,
     val simplified: Boolean,
 ) {
@@ -86,7 +88,7 @@ class DraftGeneration(
             }
         val result =
             try {
-                val intake = DraftingIntake(input.clientName, input.matterType, input.answers, input.answersSchemaVersion)
+                val intake = DraftingIntake(input.clientName, input.matterType, input.answers, input.questions)
                 generator.generateDraftAnalysis(intake, template)
             } catch (e: LlmException) {
                 throw JobFailedException(e.error.code.uppercase())
@@ -137,7 +139,7 @@ class DraftGeneration(
                         SUBMISSION.CLIENT_NAME,
                         SUBMISSION.MATTER_TYPE,
                         SUBMISSION.ANSWERS,
-                        SUBMISSION.ANSWERS_SCHEMA_VERSION,
+                        SUBMISSION.QUESTIONS,
                     ).from(DRAFT)
                     .join(SUBMISSION)
                     .on(SUBMISSION.ID.eq(DRAFT.SUBMISSION_ID))
@@ -156,7 +158,7 @@ class DraftGeneration(
                 clientName = row[SUBMISSION.CLIENT_NAME]!!,
                 matterType = row[SUBMISSION.MATTER_TYPE]!!,
                 answers = jsonMapper.readValue(row[SUBMISSION.ANSWERS]!!.data(), JsonNode::class.java)!!,
-                answersSchemaVersion = row[SUBMISSION.ANSWERS_SCHEMA_VERSION]!!,
+                questions = jsonMapper.readValue(row[SUBMISSION.QUESTIONS]!!.data(), Argument.listOf(IntakeQuestion::class.java))!!,
                 placeOfTrial = row[DRAFT.PLACE_OF_TRIAL].orEmpty(),
                 simplified = row[DRAFT.SIMPLIFIED]!!,
             )

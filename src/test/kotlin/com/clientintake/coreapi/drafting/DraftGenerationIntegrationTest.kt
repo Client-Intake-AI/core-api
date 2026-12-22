@@ -105,13 +105,13 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
 
     /**
      * A firm with a signed-in lawyer and one motor-vehicle submission in [status], authorized unless told not to,
-     * with [answers] from question set [answersSchemaVersion].
+     * with [answers] to [questions].
      */
     private inner class Scenario(
         status: SubmissionStatus = AUTHORIZED,
         authorized: Boolean = true,
         answers: Map<String, Any?> = IntakePayloads.motorVehicleAnswers(),
-        answersSchemaVersion: String = "2",
+        questions: List<Map<String, Any?>> = IntakePayloads.motorVehicleQuestions(),
     ) {
         val firm = fixtures.firm()
         val uid = UUID.randomUUID().toString()
@@ -122,7 +122,7 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
                     .update(SUBMISSION)
                     .set(SUBMISSION.CLIENT_NAME, IntakePayloads.CLIENT_NAME)
                     .set(SUBMISSION.ANSWERS, JSONB.valueOf(IntakePayloads.toJson(answers)))
-                    .set(SUBMISSION.ANSWERS_SCHEMA_VERSION, answersSchemaVersion)
+                    .set(SUBMISSION.QUESTIONS, JSONB.valueOf(IntakePayloads.toJson(questions)))
                     .where(SUBMISSION.ID.eq(it))
                     .execute()
                 if (authorized) fixtures.authorization(it, lawyer)
@@ -304,15 +304,14 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
     }
 
     @Test
-    fun `a stored v1 submission drafts from its v1 answers, rendered as before`() {
-        val s = Scenario(answers = IntakePayloads.motorVehicleAnswersV1(), answersSchemaVersion = "1")
+    fun `the model gets the prompt built from the stored answers and question wording`() {
+        val s = Scenario()
         val draftId = s.requestDraft()
         llm.complete(toJson(analysis()))
 
         runJob(draftId)
 
         assertEquals(DraftStatus.COMPLETED, draft(draftId).status)
-        assertTrue(draft(draftId).body!!.contains("TO:     Northgate Property Management Inc."))
         val sent =
             llm.requests
                 .last()
@@ -320,7 +319,7 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
                 .get("messages")!!
                 .values()
                 .map { it.get("content")!!.stringValue }
-        val expected = buildDraftPrompt(DraftAnalysisFixtures.motorVehicleIntakeV1(), NEGLIGENCE_TEMPLATE).map { it.content }
+        val expected = buildDraftPrompt(DraftAnalysisFixtures.motorVehicleIntake(), NEGLIGENCE_TEMPLATE).map { it.content }
         assertEquals(expected, sent)
     }
 

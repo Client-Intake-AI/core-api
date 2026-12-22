@@ -706,8 +706,8 @@ paths:
         "422":
           description: "`CAPTCHA_REQUIRED` or `CAPTCHA_INVALID` (checked first; nothing\
             \ stored), or `VALIDATION_FAILED`, with an error per field (unsupported\
-            \ matter type, missing disclaimer, an unknown, already linked, or expired\
-            \ attachment, ...)"
+            \ matter type, missing disclaimer, an answer over a limit or missing from\
+            \ `questions`, an unknown, already linked, or expired attachment, ...)"
           content:
             application/json:
               schema:
@@ -2674,6 +2674,45 @@ components:
           - ok
         version:
           type: string
+    IntakeQuestion:
+      required:
+      - key
+      - kind
+      - label
+      type: object
+      properties:
+        key:
+          type: string
+          description: The answer's key in \`answers\`.
+        label:
+          type: string
+        section:
+          type: string
+          description: The form section it was shown in.
+          nullable: true
+        kind:
+          type: string
+          enum:
+          - text
+          - textList
+          - choice
+          - choiceSet
+          - group
+        choices:
+          type: array
+          description: The options of a \`choice\` or \`choiceSet\` question. A choice
+            answer holds the option's \`value\`.
+          nullable: true
+          items:
+            $ref: "#/components/schemas/QuestionChoice"
+        fields:
+          type: array
+          description: "The fields of each entry of a \\`group\\` question, e.g. per\
+            \ vehicle."
+          nullable: true
+          items:
+            $ref: "#/components/schemas/QuestionField"
+      description: A question as the client was shown it.
     IntakeRequest:
       required:
       - answers
@@ -2706,9 +2745,26 @@ components:
         answers:
           type: object
           additionalProperties: true
-          description: "Answers to the matter type's question set (intake/PiQuestionSets.kt).\
-            \ Unknown keys are refused. Field errors use paths such as `answers.vehicles[0].driver`."
+          description: "The answers, by question key. The core fields (`opposingParties`,\
+            \ `othersInvolved`, `otherDriverInsurer`, `occurredOn`, `narrative`, `outcomeSought`;\
+            \ intake/CoreFields.kt) have fixed types and limits. Any other key (`^[a-zA-Z][a-zA-Z0-9]{0,63}$`)\
+            \ is accepted when its value is text (at most 10,000 characters), a list\
+            \ of at most 20 texts, or a list of at most 10 groups (objects of at most\
+            \ 30 text fields); at most 100 answers and 200 KB. Field errors use paths\
+            \ such as `answers.vehicles[0].driver`."
           nullable: true
+        questions:
+          type: array
+          description: "The questions the client was shown, in order (at most 150,\
+            \ 200 KB). Every answered key must be listed, and a listed core field\
+            \ must have its kind (`textList` for `opposingParties` and `othersInvolved`,\
+            \ else `text`). Labels, section names, and choice values are non-blank,\
+            \ at most 500 characters; `choices` only for `choice` and `choiceSet`,\
+            \ `fields` (at most 30) only for `group`. Other properties are ignored.\
+            \ Stored with the submission."
+          nullable: true
+          items:
+            $ref: "#/components/schemas/IntakeQuestion"
         disclaimerAcknowledged:
           type: boolean
           description: "The \"no lawyer-client relationship, no legal advice\" disclaimer.\
@@ -2797,6 +2853,26 @@ components:
           type: string
           format: date-time
       description: A self sign-up awaiting a lawyer's approval (PRI-63).
+    QuestionChoice:
+      required:
+      - label
+      - value
+      type: object
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+    QuestionField:
+      required:
+      - key
+      - label
+      type: object
+      properties:
+        key:
+          type: string
+        label:
+          type: string
     ReadyResponse:
       required:
       - status
@@ -2853,7 +2929,6 @@ components:
     SubmissionDetail:
       required:
       - answers
-      - answersSchemaVersion
       - attachments
       - client
       - conflictMatches
@@ -2863,6 +2938,7 @@ components:
       - drafts
       - id
       - matterType
+      - questions
       - recheckNeeded
       - reference
       - status
@@ -2931,10 +3007,13 @@ components:
         answers:
           type: object
           additionalProperties: true
-          description: "Intake answers as submitted, keyed by the matter type's question\
-            \ set."
-        answersSchemaVersion:
-          type: string
+          description: "Intake answers as submitted, by question key."
+        questions:
+          type: array
+          description: "The questions the client was shown, in the order shown: the\
+            \ wording to label \\`answers\\` with."
+          items:
+            $ref: "#/components/schemas/IntakeQuestion"
         disclaimerAcknowledgedAt:
           type: string
           format: date-time

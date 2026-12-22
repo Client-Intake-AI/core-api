@@ -6,6 +6,7 @@ import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.tables.references.CONFLICT_MATCH
 import com.clientintake.coreapi.db.jooq.tables.references.FIRM
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
+import com.clientintake.coreapi.intake.CoreFields
 import com.clientintake.coreapi.jobs.Job
 import com.clientintake.coreapi.jobs.JobFailedException
 import com.clientintake.coreapi.jobs.JobHandler
@@ -26,27 +27,11 @@ import java.util.UUID
  */
 const val CONFLICT_CHECK_JOB = "conflict_check"
 
-/**
- * Answer keys whose values are checked, besides the client's own name: lists of names, or one name as text
- * (`otherDriverInsurer`, question set v2). Read whatever the submission's question-set version; absent keys add none.
- */
-private val NAME_ANSWERS = listOf("opposingParties", "othersInvolved", "otherDriverInsurer")
-
 /** The names a submission is checked under: the client, then the opposing parties, others involved, and insurer. */
 internal fun enteredNames(
     clientName: String,
     answers: JsonNode,
-): List<String> =
-    listOf(clientName) +
-        NAME_ANSWERS.flatMap { key ->
-            val value = answers.get(key)
-            when {
-                value == null -> emptyList()
-                value.isString -> listOf(value.stringValue)
-                value.isArray -> value.values().filter { it.isString }.map { it.stringValue }
-                else -> emptyList()
-            }
-        }
+): List<String> = listOf(clientName) + CoreFields.CONFLICT_CHECKED.flatMap { it.texts(answers) }
 
 /**
  * "Re-check needed" (F11): the conflict list changed after the submission's last completed check. False while a

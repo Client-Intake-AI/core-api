@@ -42,11 +42,11 @@ class SubmissionQueuePlanIntegrationTest {
         connection.createStatement().use {
             it.execute(
                 """
-                INSERT INTO submission (firm_id, matter_type, client_name, client_email, answers, answers_schema_version,
+                INSERT INTO submission (firm_id, matter_type, client_name, client_email, answers, questions,
                                         disclaimer_acknowledged_at, status, decline_reason, conflict_status, created_at)
                 SELECT f.id,
                        (enum_range(NULL::matter_type))[1 + n % 2],
-                       'Synthetic', 'synthetic@example.test', '{}', '1', now(),
+                       'Synthetic', 'synthetic@example.test', '{}', '[]', now(),
                        (enum_range(NULL::submission_status))[1 + n % 6],
                        NULL,
                        (enum_range(NULL::conflict_status))[1 + n % 5],

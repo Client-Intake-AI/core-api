@@ -4,7 +4,6 @@
   "kind": "complete",
   "clientName": "Wilhelmina Achterberg",
   "matterType": "pi_motor_vehicle",
-  "answersSchemaVersion": "2",
   "answers": {
     "occurredOn": "June 3, 2025",
     "vehicles": [
@@ -28,5 +27,27 @@
     "otherDriverInsurer": "Harbourview Insurance Company",
     "otherDriverDetails": "Plate CKRW 551. The car is registered to his mother, Ingrid Lindqvist."
   },
+  "questions": [
+    {"key": "occurredOn", "label": "When did this happen?", "section": "About the collision", "kind": "text"},
+    {"key": "vehicles", "label": "Tell us about each vehicle involved", "section": "About the collision", "kind": "group", "fields": [{"key": "clientInVehicle", "label": "Were you in this vehicle?"}, {"key": "description", "label": "The vehicle"}, {"key": "driver", "label": "The driver's name"}]},
+    {"key": "narrative", "label": "What happened?", "section": "About the collision", "kind": "text"},
+    {"key": "trafficSignals", "label": "Were there traffic lights or signs? What did they show?", "section": "About the collision", "kind": "text"},
+    {"key": "pointOfImpact", "label": "Where was the impact for both vehicles, roughly?", "section": "About the collision", "kind": "text"},
+    {"key": "policeAttended", "label": "Did the police come to the scene?", "section": "About the collision", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "policeReportFiled", "label": "Was a police report filed? If so, attach it here", "section": "About the collision", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "witnesses", "label": "Did anyone else see what happened? If so, do you have their contact information?", "section": "About the collision", "kind": "text"},
+    {"key": "insurance", "label": "Your insurance company and policy number, if you have them", "section": "About the collision", "kind": "text"},
+    {"key": "accidentBenefitsClaim", "label": "Have you applied for accident benefits from your own insurer?", "section": "About the collision", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "injuries", "label": "How would you best describe your injuries?", "section": "Injuries and next steps", "kind": "text"},
+    {"key": "medicalTreatment", "label": "What medical treatment have you received because of the incident?", "section": "Injuries and next steps", "kind": "text"},
+    {"key": "lostIncome", "label": "Have you lost income because of what happened?", "section": "Injuries and next steps", "kind": "text"},
+    {"key": "contactedInsurer", "label": "Have you already done any of these? Contacted an insurance company about this", "section": "Injuries and next steps", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "signedDocuments", "label": "Have you already done any of these? Signed any documents about this", "section": "Injuries and next steps", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "startedClaim", "label": "Have you already done any of these? Started a claim or a lawsuit", "section": "Injuries and next steps", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "priorStepsDetails", "label": "Tell us more about any of these", "section": "Injuries and next steps", "kind": "text"},
+    {"key": "opposingParties", "label": "The other driver and the vehicle owner", "section": "Other driver information", "kind": "textList"},
+    {"key": "otherDriverInsurer", "label": "Their insurance company", "section": "Other driver information", "kind": "text"},
+    {"key": "otherDriverDetails", "label": "Their phone number, licence plate, and policy number, if you have them", "section": "Other driver information", "kind": "text"}
+  ],
   "expectedGaps": []
 }

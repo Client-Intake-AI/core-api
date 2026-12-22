@@ -17,6 +17,8 @@ import com.clientintake.coreapi.db.jooq.tables.references.LAWYER_AUTHORIZATION
 import com.clientintake.coreapi.db.jooq.tables.references.SUBMISSION
 import com.clientintake.coreapi.error.ApiException
 import com.clientintake.coreapi.error.FieldError
+import com.clientintake.coreapi.intake.IntakeQuestion
+import io.micronaut.core.type.Argument
 import io.micronaut.http.HttpStatus
 import io.micronaut.json.JsonMapper
 import io.micronaut.json.tree.JsonNode
@@ -191,7 +193,7 @@ class SubmissionQueries(
             createdAt = s.createdAt!!,
             client = ClientInfo(s.clientName!!, s.clientEmail!!, s.clientPhone),
             answers = jsonMapper.readValue(s.answers!!.data(), JsonNode::class.java)!!,
-            answersSchemaVersion = s.answersSchemaVersion!!,
+            questions = jsonMapper.readValue(s.questions!!.data(), Argument.listOf(IntakeQuestion::class.java))!!,
             disclaimerAcknowledgedAt = s.disclaimerAcknowledgedAt!!,
             attachments = attachments(id, user.firmId),
             conflictMatches = conflictMatches(id),

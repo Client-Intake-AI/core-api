@@ -10,6 +10,7 @@ import com.clientintake.coreapi.error.FieldError
 import com.clientintake.coreapi.jobs.JobQueue
 import io.micronaut.http.HttpStatus
 import io.micronaut.json.JsonMapper
+import io.micronaut.json.tree.JsonNode
 import jakarta.inject.Singleton
 import jakarta.validation.Validator
 import org.jooq.DSLContext
@@ -38,14 +39,14 @@ class IntakeService(
      * the new submission's ID.
      */
     fun submit(request: IntakeRequest): UUID {
-        val (validSchema, errors) = validate(request)
+        val (validated, errors) = validate(request)
         val attachmentIds = request.attachmentIds.orEmpty()
         val id =
             dsl.transactionResult { cfg ->
                 val tx = DSL.using(cfg)
                 // Checked (and locked) in this transaction, so they can't be linked or removed before the link below.
                 throwIfInvalid(errors + attachments.linkProblems(tx, attachmentIds))
-                val schema = validSchema!!
+                val (matterType, questions) = validated!!
                 val answers = JSONB.valueOf(jsonMapper.writeValueAsString(request.answers!!))
                 // status (new) and conflict_status (pending) take their column defaults: a new submission starts
                 // there, and every later change goes through SubmissionStateMachine.
@@ -53,12 +54,12 @@ class IntakeService(
                     tx
                         .insertInto(SUBMISSION)
                         .set(SUBMISSION.FIRM_ID, P0_FIRM_ID)
-                        .set(SUBMISSION.MATTER_TYPE, schema.matterType)
+                        .set(SUBMISSION.MATTER_TYPE, matterType)
                         .set(SUBMISSION.CLIENT_NAME, request.fullName!!.trim())
                         .set(SUBMISSION.CLIENT_EMAIL, request.email!!.trim())
                         .set(SUBMISSION.CLIENT_PHONE, request.phone?.trim()?.ifEmpty { null })
                         .set(SUBMISSION.ANSWERS, answers)
-                        .set(SUBMISSION.ANSWERS_SCHEMA_VERSION, schema.version)
+                        .set(SUBMISSION.QUESTIONS, JSONB.valueOf(jsonMapper.writeValueAsString(questions)))
                         .set(SUBMISSION.DISCLAIMER_ACKNOWLEDGED_AT, DSL.currentOffsetDateTime())
                         .returningResult(SUBMISSION.ID)
                         .fetchSingle()
@@ -70,27 +71,28 @@ class IntakeService(
         log
             .atInfo()
             .addKeyValue("submissionId", id)
-            .addKeyValue("matterType", validSchema!!.matterType.literal)
+            .addKeyValue("matterType", validated!!.first.literal)
             .addKeyValue("attachments", attachmentIds.size)
             .log("Intake submitted")
         return id
     }
 
     /**
-     * Checks the envelope and the answers together, so the client sees every error at once (the attachment errors
-     * are added in the transaction). The schema is null when the matter type isn't supported.
+     * Checks the envelope, the answers, and the questions snapshot together, so the client sees every error at once
+     * (the attachment errors are added in the transaction). The matter type and the parsed snapshot are null when
+     * anything is invalid.
      */
-    private fun validate(request: IntakeRequest): Pair<IntakeSchema?, List<FieldError>> {
+    private fun validate(request: IntakeRequest): Pair<Pair<MatterType, List<IntakeQuestion>>?, List<FieldError>> {
         val errors =
             validator.validate(request).map { FieldError(it.propertyPath.last().name, it.message) }.toMutableList()
-        val schema =
-            request.matterType?.let { type -> INTAKE_SCHEMAS.entries.firstOrNull { it.key.literal == type }?.value }
-        if (schema == null) {
-            if (!request.matterType.isNullOrBlank()) errors.add(FieldError("matterType", "must be one of $SUPPORTED_MATTER_TYPES"))
-        } else {
-            errors += schema.validate(request.answers)
+        val matterType = MatterType.entries.firstOrNull { it.literal == request.matterType }
+        if (matterType == null && !request.matterType.isNullOrBlank()) {
+            errors.add(FieldError("matterType", "must be one of $SUPPORTED_MATTER_TYPES"))
         }
-        return schema to errors
+        errors += validateAnswers(request.answers)
+        val questions = checkQuestions(request.questions?.let { JsonNode.createArrayNode(it) }, request.answers)
+        errors += questions.errors
+        return (if (matterType != null && errors.isEmpty()) matterType to questions.questions else null) to errors
     }
 
     private fun throwIfInvalid(errors: List<FieldError>) {
@@ -105,6 +107,6 @@ class IntakeService(
     }
 
     private companion object {
-        val SUPPORTED_MATTER_TYPES = INTAKE_SCHEMAS.keys.joinToString(transform = MatterType::literal)
+        val SUPPORTED_MATTER_TYPES = MatterType.entries.joinToString(transform = MatterType::literal)
     }
 }

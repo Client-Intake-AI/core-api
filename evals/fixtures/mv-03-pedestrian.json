@@ -4,7 +4,6 @@
   "kind": "complete",
   "clientName": "Ines Kowalczyk-Arden",
   "matterType": "pi_motor_vehicle",
-  "answersSchemaVersion": "1",
   "answers": {
     "opposingParties": ["Lachlan Prewitt"],
     "othersInvolved": ["Rosalind Tremblay-Oduya"],
@@ -27,5 +26,28 @@
     "signedDocuments": "no",
     "startedClaim": "no"
   },
+  "questions": [
+    {"key": "opposingParties", "label": "Who is this dispute with?", "section": "What happened", "kind": "textList"},
+    {"key": "othersInvolved", "label": "Is anyone else involved?", "section": "What happened", "kind": "textList"},
+    {"key": "occurredOn", "label": "When did this happen?", "section": "What happened", "kind": "text"},
+    {"key": "narrative", "label": "What happened?", "section": "What happened", "kind": "text"},
+    {"key": "outcomeSought", "label": "What outcome are you hoping for?", "section": "What happened", "kind": "text"},
+    {"key": "vehicles", "label": "Tell us about each vehicle involved", "section": "About the collision", "kind": "group", "fields": [{"key": "clientInVehicle", "label": "Were you in this vehicle?"}, {"key": "description", "label": "The vehicle"}, {"key": "driver", "label": "The driver's name"}, {"key": "directionOfTravel", "label": "Direction of travel"}, {"key": "actions", "label": "What this driver did"}]},
+    {"key": "trafficSignals", "label": "Were there traffic lights or signs? What did they show?", "section": "About the collision", "kind": "text"},
+    {"key": "pointOfImpact", "label": "Where was the impact for both vehicles, roughly?", "section": "About the collision", "kind": "text"},
+    {"key": "policeAttended", "label": "Did the police come to the scene?", "section": "About the collision", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "policeDetails", "label": "Police details", "section": "About the collision", "kind": "text"},
+    {"key": "witnesses", "label": "Did anyone else see what happened? If so, do you have their contact information?", "section": "About the collision", "kind": "text"},
+    {"key": "insurance", "label": "Your insurance company and policy number, if you have them", "section": "About the collision", "kind": "text"},
+    {"key": "accidentBenefitsClaim", "label": "Have you applied for accident benefits from your own insurer?", "section": "About the collision", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "injuries", "label": "How would you best describe your injuries?", "section": "Injuries and next steps", "kind": "text"},
+    {"key": "medicalTreatment", "label": "What medical treatment have you received because of the incident?", "section": "Injuries and next steps", "kind": "text"},
+    {"key": "lostIncome", "label": "Have you lost income because of what happened?", "section": "Injuries and next steps", "kind": "text"},
+    {"key": "reportedIncident", "label": "Have you already done any of these? Reported the incident", "section": "Injuries and next steps", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "contactedInsurer", "label": "Have you already done any of these? Contacted an insurance company about this", "section": "Injuries and next steps", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "signedDocuments", "label": "Have you already done any of these? Signed any documents about this", "section": "Injuries and next steps", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "startedClaim", "label": "Have you already done any of these? Started a claim or a lawsuit", "section": "Injuries and next steps", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "priorStepsDetails", "label": "Tell us more about any of these", "section": "Injuries and next steps", "kind": "text"}
+  ],
   "expectedGaps": []
 }

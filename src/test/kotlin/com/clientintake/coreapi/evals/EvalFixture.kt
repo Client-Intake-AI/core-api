@@ -3,7 +3,10 @@ package com.clientintake.coreapi.evals
 import com.clientintake.coreapi.db.jooq.enums.MatterType
 import com.clientintake.coreapi.drafting.DraftingIntake
 import com.clientintake.coreapi.drafting.MatterTemplate
+import com.clientintake.coreapi.drafting.defendantsFrom
 import com.clientintake.coreapi.drafting.templateFor
+import com.clientintake.coreapi.intake.IntakeQuestion
+import com.clientintake.coreapi.intake.checkQuestions
 import io.micronaut.json.JsonMapper
 import io.micronaut.json.tree.JsonNode
 import java.nio.file.Files
@@ -34,23 +37,20 @@ class EvalFixture(
     val kind: FixtureKind,
     val clientName: String,
     val matterType: MatterType,
-    /** The question-set version [answers] follow, as stored in `answers_schema_version`. */
-    val answersSchemaVersion: String,
-    /** The submission's `answers`, valid against [answersSchemaVersion] of the matter type's question set. */
+    /** The submission's `answers`, as `POST /public/intake` accepts them. */
     val answers: JsonNode,
+    /** The submission's `questions` snapshot, as sent (`EvalFixturesTest` checks it is valid). */
+    val questionsJson: JsonNode,
     val expectedGaps: List<ExpectedGap>,
 ) {
-    val intake get() = DraftingIntake(clientName, matterType, answers, answersSchemaVersion)
+    /** The snapshot as `POST /public/intake` stores it: only the valid entries. */
+    val questions: List<IntakeQuestion> get() = checkQuestions(questionsJson, answers).questions
+
+    val intake get() = DraftingIntake(clientName, matterType, answers, questions)
     val template: MatterTemplate get() = templateFor(matterType)
 
     /** The defendants for the Form 14A title block, as the client named them. */
-    val defendants: List<String>
-        get() =
-            answers
-                .get("opposingParties")
-                ?.values()
-                ?.mapNotNull { it.stringValue }
-                .orEmpty()
+    val defendants: List<String> get() = defendantsFrom(answers)
 }
 
 private val json = JsonMapper.createDefault()
@@ -77,8 +77,8 @@ fun parseFixture(text: String): EvalFixture {
         kind = FixtureKind.valueOf(node.str("kind").uppercase()),
         clientName = node.str("clientName"),
         matterType = MatterType.entries.single { it.literal == node.str("matterType") },
-        answersSchemaVersion = node.str("answersSchemaVersion"),
         answers = requireNotNull(node.get("answers")) { "fixture field 'answers' is missing" },
+        questionsJson = requireNotNull(node.get("questions")) { "fixture field 'questions' is missing" },
         expectedGaps =
             node
                 .get("expectedGaps")

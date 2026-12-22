@@ -4,7 +4,6 @@
   "kind": "complete",
   "clientName": "Cordelia Fairweather-Osei",
   "matterType": "pi_slip_and_fall",
-  "answersSchemaVersion": "1",
   "answers": {
     "opposingParties": ["Brightvale Grocers Inc."],
     "occurredOn": "January 18, 2025",
@@ -25,5 +24,27 @@
     "signedDocuments": "no",
     "startedClaim": "no"
   },
+  "questions": [
+    {"key": "opposingParties", "label": "Who is this dispute with?", "section": "What happened", "kind": "textList"},
+    {"key": "othersInvolved", "label": "Is anyone else involved?", "section": "What happened", "kind": "textList"},
+    {"key": "occurredOn", "label": "When did this happen?", "section": "What happened", "kind": "text"},
+    {"key": "narrative", "label": "What happened?", "section": "What happened", "kind": "text"},
+    {"key": "outcomeSought", "label": "What outcome are you hoping for?", "section": "What happened", "kind": "text"},
+    {"key": "causeOfFall", "label": "What caused the fall?", "section": "About the fall", "kind": "text"},
+    {"key": "location", "label": "Where exactly did you fall?", "section": "About the fall", "kind": "text"},
+    {"key": "observedBeforeFall", "label": "Did you notice anything out of the ordinary when falling?", "section": "About the fall", "kind": "text"},
+    {"key": "premisesController", "label": "Who owns or manages the property?", "section": "About the fall", "kind": "text"},
+    {"key": "hazardReported", "label": "Was the hazard reported to anyone?", "section": "About the fall", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "photosOrVideo", "label": "Are there any photos or video of the area or your fall?", "section": "About the fall", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "maintenancePractices", "label": "Do you know how the area was usually inspected, cleaned, or maintained?", "section": "About the fall", "kind": "text"},
+    {"key": "injuries", "label": "How would you best describe your injuries?", "section": "Injuries and next steps", "kind": "text"},
+    {"key": "medicalTreatment", "label": "What medical treatment have you received because of the incident?", "section": "Injuries and next steps", "kind": "text"},
+    {"key": "lostIncome", "label": "Have you lost income because of what happened?", "section": "Injuries and next steps", "kind": "text"},
+    {"key": "reportedIncident", "label": "Have you already done any of these? Reported the incident", "section": "Injuries and next steps", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "contactedInsurer", "label": "Have you already done any of these? Contacted an insurance company about this", "section": "Injuries and next steps", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "signedDocuments", "label": "Have you already done any of these? Signed any documents about this", "section": "Injuries and next steps", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "startedClaim", "label": "Have you already done any of these? Started a claim or a lawsuit", "section": "Injuries and next steps", "kind": "choice", "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}, {"value": "unsure", "label": "Not sure"}]},
+    {"key": "priorStepsDetails", "label": "Tell us more about any of these", "section": "Injuries and next steps", "kind": "text"}
+  ],
   "expectedGaps": []
 }

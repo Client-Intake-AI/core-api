@@ -2,6 +2,7 @@ package com.clientintake.coreapi.submission
 
 import com.clientintake.coreapi.auth.CurrentUser
 import com.clientintake.coreapi.error.ErrorResponse
+import com.clientintake.coreapi.intake.IntakeQuestion
 import com.fasterxml.jackson.annotation.JsonInclude
 import io.micronaut.http.annotation.Controller
 import io.micronaut.http.annotation.Get
@@ -175,9 +176,10 @@ data class SubmissionDetail(
     val declineReason: String?,
     val createdAt: OffsetDateTime,
     val client: ClientInfo,
-    @field:Schema(type = "object", description = "Intake answers as submitted, keyed by the matter type's question set.")
+    @field:Schema(type = "object", description = "Intake answers as submitted, by question key.")
     val answers: JsonNode,
-    val answersSchemaVersion: String,
+    /** The questions the client was shown, in the order shown: the wording to label `answers` with. */
+    val questions: List<IntakeQuestion>,
     val disclaimerAcknowledgedAt: OffsetDateTime,
     /** Oldest first. */
     val attachments: List<AttachmentSummary>,

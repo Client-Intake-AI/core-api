@@ -118,10 +118,14 @@ class IntakeIntegrationTest : TestPropertyProvider {
         assertEquals(CLIENT_NAME, row.clientName)
         assertEquals(CLIENT_EMAIL, row.clientEmail)
         assertEquals("(416) 555-0100", row.clientPhone)
-        assertEquals("2", row.answersSchemaVersion)
         assertEquals(
             jsonMapper.readValue(toJson(body["answers"]!!), JsonNode::class.java),
             jsonMapper.readValue(row.answers!!.data(), JsonNode::class.java),
+        )
+        // The snapshot as sent, in order.
+        assertEquals(
+            jsonMapper.readValue(toJson(body["questions"]!!), JsonNode::class.java),
+            jsonMapper.readValue(row.questions!!.data(), JsonNode::class.java),
         )
         assertNotNull(row.disclaimerAcknowledgedAt)
         assertNull(row.assignedTo)
@@ -159,7 +163,7 @@ class IntakeIntegrationTest : TestPropertyProvider {
         val before = counts()
 
         assertEquals(
-            listOf("disclaimerAcknowledged", "email", "fullName", "matterType"),
+            listOf("answers", "disclaimerAcknowledged", "email", "fullName", "matterType", "questions"),
             fieldErrors(submit(emptyMap<String, Any>())),
         )
         assertEquals(before, counts())
@@ -207,8 +211,8 @@ class IntakeIntegrationTest : TestPropertyProvider {
         val answers =
             motorVehicleAnswers().apply {
                 remove("narrative")
-                put("vehicles", listOf(mapOf("clientInVehicle" to "sometimes")))
-                put("policeAttended", "maybe")
+                put("vehicles", listOf(mapOf("clientInVehicle" to listOf("yes"))))
+                put("policeAttended", 7)
             }
         val body = request("pi_motor_vehicle", answers).apply { remove("email") }
 
@@ -219,23 +223,76 @@ class IntakeIntegrationTest : TestPropertyProvider {
     }
 
     @Test
-    fun `invalid slip-and-fall answers are reported per field`() {
+    fun `a new question needs no core-api change, whatever its name`() {
         val answers =
             slipAndFallAnswers().apply {
-                remove("location")
-                put("vehicles", listOf<Any>())
+                put("weatherConditions", "Icy")
+                put("footwear", listOf("Boots"))
             }
+        val questions =
+            IntakePayloads.slipAndFallQuestions().apply {
+                add(2, IntakePayloads.question("weatherConditions", "What was the weather like?", "About the fall"))
+                add(IntakePayloads.question("footwear", "What were you wearing on your feet?", kind = "textList"))
+            }
+        val id = reference(submit(request("pi_slip_and_fall", answers, questions)))
 
-        assertEquals(listOf("answers.location", "answers.vehicles"), fieldErrors(submit(request("pi_slip_and_fall", answers))))
+        val stored =
+            dsl
+                .select(SUBMISSION.QUESTIONS)
+                .from(SUBMISSION)
+                .where(SUBMISSION.ID.eq(id))
+                .fetchSingle()
+                .value1()!!
+        val keys = jsonMapper.readValue(stored.data(), JsonNode::class.java)!!.values().map { it.get("key")!!.stringValue }
+        assertEquals(questions.map { it["key"] }, keys)
     }
 
     @Test
-    fun `questions that version 2 removed are refused`() {
-        val collision = motorVehicleAnswers().apply { put("othersInvolved", listOf("Someone")) }
-        val fall = slipAndFallAnswers().apply { put("causeOfFall", "Ice") }
+    fun `questions are required`() {
+        val before = counts()
 
-        assertEquals(listOf("answers.othersInvolved"), fieldErrors(submit(request("pi_motor_vehicle", collision))))
-        assertEquals(listOf("answers.causeOfFall"), fieldErrors(submit(request("pi_slip_and_fall", fall))))
+        assertEquals(listOf("questions"), fieldErrors(submit(request().apply { remove("questions") })))
+        assertEquals(before, counts())
+    }
+
+    @Test
+    fun `an answer missing from questions is refused, with snapshot errors`() {
+        val questions =
+            IntakePayloads.motorVehicleQuestions().apply {
+                removeIf { it["key"] == "witnesses" }
+                add(IntakePayloads.question("extra", " "))
+            }
+
+        assertEquals(
+            listOf("answers.witnesses", "questions[18].label"),
+            fieldErrors(submit(request("pi_motor_vehicle", questions = questions))),
+        )
+    }
+
+    @Test
+    fun `answers over a generic limit are refused without echoing them`() {
+        val answers = motorVehicleAnswers().apply { put("details", "Zebulon ".repeat(2_000)) }
+        val response =
+            submit(
+                request(
+                    "pi_motor_vehicle",
+                    answers,
+                    IntakePayloads.motorVehicleQuestions().apply {
+                        add(IntakePayloads.question("details", "Details"))
+                    },
+                ),
+            )
+
+        assertEquals(listOf("answers.details"), fieldErrors(response))
+        assertFalse(response.body.contains("Zebulon"), response.body)
+    }
+
+    @Test
+    fun `answers over 200 KB are refused`() {
+        val answers = motorVehicleAnswers().apply { repeat(25) { put("long$it", "x".repeat(9_000)) } }
+        val questions = IntakePayloads.motorVehicleQuestions().apply { repeat(25) { add(IntakePayloads.question("long$it", "Long")) } }
+
+        assertEquals(listOf("answers"), fieldErrors(submit(request("pi_motor_vehicle", answers, questions))))
     }
 
     @Test
@@ -280,13 +337,16 @@ class IntakeIntegrationTest : TestPropertyProvider {
     // Logs
 
     @Test
-    fun `the request body never appears in logs`() {
+    fun `the request body, answers, and question wording never appear in logs`() {
         val root = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as Logger
         val appender = ListAppender<ILoggingEvent>().apply { start() }
         root.addAppender(appender)
         try {
             val id = reference(submit(request()))
-            submit(request("pi_slip_and_fall"))
+            submit(
+                request("pi_slip_and_fall", questions = IntakePayloads.slipAndFallQuestions().map { it + ("label" to "Marmalade label") }),
+            )
+            submit(request(questions = IntakePayloads.motorVehicleQuestions().map { it + ("label" to "Marmalade ".repeat(100)) }))
             submit(request().apply { put("matterType", "wills") })
             submit(request().apply { put("email", FAIL_ON_COMMIT_EMAIL) })
             client.send(
@@ -303,7 +363,17 @@ class IntakeIntegrationTest : TestPropertyProvider {
                     "${it.formattedMessage} ${it.keyValuePairs.orEmpty()} ${it.mdcPropertyMap} ${it.throwableProxy?.message}"
                 }
             assertTrue(text.any { it.contains(id.toString()) }, "Expected the submission ID to be logged: $text")
-            for (secret in listOf("Zebulon", "zebulon@", "Quixote", NARRATIVE, "Northgate", "555-0100", "Broken wrist", "fail-")) {
+            for (secret in listOf(
+                "Zebulon",
+                "zebulon@",
+                "Quixote",
+                NARRATIVE,
+                "Northgate",
+                "555-0100",
+                "Broken wrist",
+                "fail-",
+                "Marmalade",
+            )) {
                 text.forEach { assertFalse(it.contains(secret), "Client data ($secret) in log: $it") }
             }
         } finally {
