@@ -57,7 +57,8 @@ class SchemaIntegrationTest {
             "app_user" to "id firm_id name email role? lso_number? created_at firebase_uid disabled_at? status approved_at? approved_by?",
             "submission" to
                 "id firm_id matter_type client_name client_email client_phone? answers " +
-                "disclaimer_acknowledged_at status conflict_status conflict_checked_at? assigned_to? created_at decline_reason? questions",
+                "disclaimer_acknowledged_at status conflict_status conflict_checked_at? assigned_to? created_at decline_reason? " +
+                "questions conflict_no_other_parties",
             "attachment" to "id firm_id submission_id? storage_key filename mime size scan_status created_at category?",
             "conflict_import" to "id firm_id uploaded_by filename rows_added rows_updated rows_failed created_at",
             "conflict_import_preview" to "id firm_id uploaded_by file_sha256 list_version? expires_at import_id? created_at",

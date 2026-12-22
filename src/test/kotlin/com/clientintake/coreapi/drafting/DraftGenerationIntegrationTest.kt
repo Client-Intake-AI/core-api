@@ -20,6 +20,8 @@ import com.clientintake.coreapi.drafting.DraftAnalysisFixtures.analysis
 import com.clientintake.coreapi.drafting.DraftAnalysisFixtures.toJson
 import com.clientintake.coreapi.error.ErrorResponse
 import com.clientintake.coreapi.error.FieldError
+import com.clientintake.coreapi.evals.inventedFacts
+import com.clientintake.coreapi.intake.CoreFields
 import com.clientintake.coreapi.intake.IntakePayloads
 import com.clientintake.coreapi.jobs.Job
 import com.clientintake.coreapi.jobs.JobFailedException
@@ -301,6 +303,46 @@ class DraftGenerationIntegrationTest : TestPropertyProvider {
 
         assertEquals(DraftStatus.COMPLETED, draft(draftId).status)
         assertTrue(draft(draftId).body!!.contains("TO:     $DEFENDANT_PLACEHOLDER"))
+    }
+
+    @Test
+    fun `an intake with no core field answered drafts with placeholders for the date and defendants, listed as facts to obtain`() {
+        val intake = DraftAnalysisFixtures.noCoreFieldsIntake()
+        val s =
+            Scenario(
+                answers = IntakePayloads.motorVehicleAnswers().filterKeys { it !in CoreFields.KEYS },
+                questions = IntakePayloads.motorVehicleQuestions().filter { it["key"] !in CoreFields.KEYS },
+            )
+        val draftId = s.requestDraft()
+        val gaps = listOf("Date of the collision", "Name of the defendant", "The client's account of the collision")
+        val facts =
+            listOf(
+                "The Plaintiff, Zebulon Testclient, resides in Ontario.",
+                "On [DATE OF THE COLLISION TO BE CONFIRMED], the Plaintiff's vehicle was struck by a vehicle driven by " +
+                    "[NAME OF THE DEFENDANT TO BE CONFIRMED].",
+            )
+        val analysis = analysis(materialFacts = facts, limitationAssessment = "Confirm the date of the collision.")
+        llm.complete(toJson(analysis.also { it["gaps"] = gaps }))
+
+        runJob(draftId)
+
+        assertEquals(DraftStatus.COMPLETED, draft(draftId).status)
+        val sent =
+            llm.requests
+                .last()
+                .body
+                .get("messages")!!
+                .values()
+                .map { it.get("content")!!.stringValue }
+        assertEquals(buildDraftPrompt(intake, NEGLIGENCE_TEMPLATE).map { it.content }, sent)
+        val stored = jsonMapper.readValue(draft(draftId).analysis!!.data(), DraftAnalysis::class.java)!!
+        assertEquals(emptyList<Any>(), inventedFacts(stored, sent.joinToString("\n")))
+        val body = draft(draftId).body!!
+        assertTrue(body.contains("TO:     $DEFENDANT_PLACEHOLDER"), body)
+        assertTrue(body.contains("[DATE OF THE COLLISION TO BE CONFIRMED]"), body)
+        assertTrue(body.contains(gapPlaceholder("The client's account of the collision")), body)
+        val detail = json(s.getDraft(draftId))
+        assertEquals(gaps, detail.get("factsToObtain")!!.values().map { it.stringValue })
     }
 
     @Test

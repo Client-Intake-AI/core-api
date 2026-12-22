@@ -5,12 +5,11 @@ import io.micronaut.json.tree.JsonNode
 
 /**
  * A question whose answer core-api reads and validates itself: one of the [CoreFields]. [key] is its property in the
- * answers object. Optional questions may be absent or null. Error messages describe the rule only: they never echo
- * the submitted value (it is client data).
+ * answers object. Every question is optional (PRI-69): it may be absent or null. Error messages describe the rule
+ * only: they never echo the submitted value (it is client data).
  */
 sealed class Question(
     val key: String,
-    val required: Boolean,
 ) {
     /** The kind the question must have in the submission's `questions` snapshot. */
     abstract val kind: QuestionKind
@@ -25,13 +24,11 @@ sealed class Question(
     abstract fun texts(answers: JsonNode): List<String>
 }
 
-/** Free text, trimmed length between [minLength] (when answered) and [maxLength]. */
+/** Free text, trimmed length at most [maxLength]. */
 class TextQuestion(
     key: String,
-    required: Boolean = false,
     val maxLength: Int = LONG_TEXT,
-    val minLength: Int = 1,
-) : Question(key, required) {
+) : Question(key) {
     override val kind = QuestionKind.TEXT
 
     override fun validatePresent(
@@ -43,24 +40,18 @@ class TextQuestion(
             errors.add(FieldError(path, "must be text"))
             return
         }
-        val length = value.stringValue.trim().length
-        when {
-            required && length == 0 -> errors.add(FieldError(path, "is required"))
-            length in 1 until minLength -> errors.add(FieldError(path, "must be at least $minLength characters"))
-            length > maxLength -> errors.add(FieldError(path, "must be at most $maxLength characters"))
-        }
+        if (value.stringValue.trim().length > maxLength) errors.add(FieldError(path, "must be at most $maxLength characters"))
     }
 
     override fun texts(answers: JsonNode): List<String> = listOfNotNull(answers.get(key)?.takeIf { it.isString }?.stringValue)
 }
 
-/** A list of short texts, e.g. names. A required list needs at least one entry. */
+/** A list of short texts, e.g. names. */
 class TextListQuestion(
     key: String,
-    required: Boolean = false,
     val maxItems: Int = MAX_ITEMS,
     val maxLength: Int = SHORT_TEXT,
-) : Question(key, required) {
+) : Question(key) {
     override val kind = QuestionKind.TEXT_LIST
 
     override fun validatePresent(
@@ -72,14 +63,8 @@ class TextListQuestion(
             errors.add(FieldError(path, "must be a list"))
             return
         }
-        val error =
-            when {
-                required && value.size() == 0 -> "must have at least one entry"
-                value.size() > maxItems -> "must have at most $maxItems entries"
-                else -> null
-            }
-        if (error != null) {
-            errors.add(FieldError(path, error))
+        if (value.size() > maxItems) {
+            errors.add(FieldError(path, "must have at most $maxItems entries"))
             return
         }
         value.values().forEachIndexed { i, item ->

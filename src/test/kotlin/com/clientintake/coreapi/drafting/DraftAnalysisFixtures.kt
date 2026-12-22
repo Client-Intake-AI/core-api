@@ -1,6 +1,7 @@
 package com.clientintake.coreapi.drafting
 
 import com.clientintake.coreapi.db.jooq.enums.MatterType
+import com.clientintake.coreapi.intake.CoreFields
 import com.clientintake.coreapi.intake.IntakePayloads
 import com.clientintake.coreapi.intake.IntakeQuestion
 import com.clientintake.coreapi.intake.checkQuestions
@@ -47,6 +48,14 @@ object DraftAnalysisFixtures {
 
     fun slipAndFallIntake() =
         intake(MatterType.PI_SLIP_AND_FALL, IntakePayloads.slipAndFallAnswers(), IntakePayloads.slipAndFallQuestions())
+
+    /** A collision intake with none of the core fields asked or answered (PRI-69): only the other answers. */
+    fun noCoreFieldsIntake() =
+        intake(
+            MatterType.PI_MOTOR_VEHICLE,
+            IntakePayloads.motorVehicleAnswers().filterKeys { it !in CoreFields.KEYS },
+            IntakePayloads.motorVehicleQuestions().filter { it["key"] !in CoreFields.KEYS },
+        )
 
     fun intake(
         matterType: MatterType,

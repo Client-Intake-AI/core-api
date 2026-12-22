@@ -11,13 +11,15 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
 
-/** The answers: the core fields (CoreFields) by their rules, everything else by shape and size only (PRI-66). */
+/**
+ * The answers: the core fields (CoreFields) by their type and limits when answered, everything else by shape and size
+ * only (PRI-66). No answer is required (PRI-69).
+ */
 class IntakeAnswersTest {
     private fun errors(answers: Map<String, Any?>) = validateAnswers(toNode(answers))
 
-    /** The required core fields and nothing else. */
-    private fun minimal(): MutableMap<String, Any?> =
-        mutableMapOf("occurredOn" to "Last week", "narrative" to "A description long enough to count.")
+    /** No answers: none is required. */
+    private fun minimal(): MutableMap<String, Any?> = mutableMapOf()
 
     @Test
     fun `both v2 intakes are valid`() {
@@ -26,8 +28,25 @@ class IntakeAnswersTest {
     }
 
     @Test
-    fun `only the required core fields are needed, so opposing parties may be left out`() {
+    fun `no answer is required, core fields included`() {
         assertEquals(emptyList<FieldError>(), errors(minimal()))
+        assertEquals(emptyList<FieldError>(), errors(mapOf("otherQuestion" to "An answer to a question that isn't a core field")))
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("optionalCoreFieldCases")
+    fun `a core field may be absent, null, or blank`(
+        name: String,
+        key: String,
+        value: Any?,
+    ) {
+        val answers = motorVehicleAnswers().apply { if (value == ABSENT) remove(key) else put(key, value) }
+        assertEquals(emptyList<FieldError>(), errors(answers))
+    }
+
+    @Test
+    fun `a short narrative is accepted`() {
+        assertEquals(emptyList<FieldError>(), errors(motorVehicleAnswers().apply { put("narrative", "rear-ended") }))
     }
 
     @Test
@@ -47,7 +66,7 @@ class IntakeAnswersTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("coreFieldCases")
-    fun `core fields keep their types, required flags, and limits`(
+    fun `an answered core field keeps its type and limits`(
         name: String,
         key: String,
         value: Any?,
@@ -182,11 +201,17 @@ class IntakeAnswersTest {
         private const val ABSENT = "<absent>"
 
         @JvmStatic
+        fun optionalCoreFieldCases(): List<Arguments> =
+            CoreFields.ALL.flatMap { field ->
+                val empty = if (field is TextListQuestion) "empty list" to emptyList<String>() else "blank" to "  "
+                listOf("absent" to ABSENT, "null" to null, empty).map { (what, value) ->
+                    Arguments.of("${field.key} $what", field.key, value)
+                }
+            }
+
+        @JvmStatic
         fun coreFieldCases(): List<Arguments> =
             listOf(
-                Arguments.of("occurredOn missing", "occurredOn", ABSENT, FieldError("answers.occurredOn", "is required")),
-                Arguments.of("occurredOn null", "occurredOn", null, FieldError("answers.occurredOn", "is required")),
-                Arguments.of("occurredOn blank", "occurredOn", "  ", FieldError("answers.occurredOn", "is required")),
                 Arguments.of("occurredOn not text", "occurredOn", listOf("May"), FieldError("answers.occurredOn", "must be text")),
                 Arguments.of(
                     "occurredOn too long",
@@ -194,14 +219,7 @@ class IntakeAnswersTest {
                     "x".repeat(SHORT_TEXT + 1),
                     FieldError("answers.occurredOn", "must be at most 200 characters"),
                 ),
-                Arguments.of("narrative missing", "narrative", ABSENT, FieldError("answers.narrative", "is required")),
                 Arguments.of("narrative not text", "narrative", 42, FieldError("answers.narrative", "must be text")),
-                Arguments.of(
-                    "narrative too short",
-                    "narrative",
-                    "Too short",
-                    FieldError("answers.narrative", "must be at least 20 characters"),
-                ),
                 Arguments.of(
                     "narrative too long",
                     "narrative",

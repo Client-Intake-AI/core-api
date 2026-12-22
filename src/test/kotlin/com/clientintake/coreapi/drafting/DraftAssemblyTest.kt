@@ -158,6 +158,19 @@ class DraftAssemblyTest {
     }
 
     @Test
+    fun `with no core field answered, the body has placeholders for the defendants and every gap`() {
+        val gaps = listOf("Date of the collision", "Name of the defendant", "The client's account of the collision")
+        val analysis = analysis(materialFacts = listOf("The Plaintiff resides in Ontario."), gaps = gaps)
+        val defendants = defendantsFrom(IntakePayloads.toNode(emptyMap<String, Any>()))
+
+        val body =
+            renderForm14AText(buildForm14A(draftForm14AInput(NEGLIGENCE_TEMPLATE, "Zebulon Testclient", defendants, analysis, "", false)))
+
+        assertTrue(body.contains("TO:     $DEFENDANT_PLACEHOLDER"), body)
+        gaps.forEach { assertTrue(body.contains(gapPlaceholder(it)), "$it in\n$body") }
+    }
+
+    @Test
     fun `the defendants are the opposing parties from the answers`() {
         val answers = IntakePayloads.toNode(mapOf("opposingParties" to listOf("Northgate Inc.", "A. Driver")))
 

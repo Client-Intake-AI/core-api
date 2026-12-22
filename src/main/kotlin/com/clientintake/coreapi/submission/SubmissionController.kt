@@ -160,6 +160,12 @@ data class SubmissionDetail(
     @field:Schema(type = "string", allowableValues = ["pending", "clear", "review_needed", "resolved", "failed"])
     val conflictStatus: String,
     val conflictCheckedAt: OffsetDateTime?,
+    /**
+     * True when the last completed conflict check had no other party's name to compare (no opposing parties, others
+     * involved, or other driver's insurer), only the client's: a `clear` result then proves little. False before a
+     * check completes. Information for the lawyer; it doesn't change `conflictStatus` or what may be authorized.
+     */
+    val conflictCheckNoOtherParties: Boolean,
     /** True when the conflict list changed after the last completed conflict check: re-run it. */
     val recheckNeeded: Boolean,
     val assignedTo: UUID?,

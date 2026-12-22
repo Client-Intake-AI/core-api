@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.MethodSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.slf4j.LoggerFactory
 import java.time.Duration
@@ -156,7 +157,64 @@ class IntakeIntegrationTest : TestPropertyProvider {
         )
     }
 
+    @Test
+    fun `an intake with only contact details and matter type is accepted`() {
+        val id = reference(submit(request(answers = emptyMap(), questions = emptyList())))
+
+        val stored = dsl.selectFrom(SUBMISSION).where(SUBMISSION.ID.eq(id)).fetchSingle()
+        assertEquals("{}", stored.answers!!.data().replace(" ", ""))
+        assertEquals("[]", stored.questions!!.data().replace(" ", ""))
+        assertNotNull(job(id))
+    }
+
+    @Test
+    fun `no core field has to be answered or listed in questions`() {
+        val answers = motorVehicleAnswers().filterKeys { it !in CoreFields.KEYS }
+        val questions = IntakePayloads.motorVehicleQuestions().filter { it["key"] !in CoreFields.KEYS }
+
+        assertEquals(201, submit(request("pi_motor_vehicle", answers, questions)).status)
+    }
+
+    @Test
+    fun `a short narrative is accepted`() {
+        val answers = motorVehicleAnswers().apply { put("narrative", "rear-ended") }
+
+        assertEquals(201, submit(request("pi_motor_vehicle", answers)).status)
+    }
+
     // Invalid payloads: 422, nothing saved
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("badCoreFields")
+    fun `an answered core field with the wrong type or over its limit is refused on its path`(case: BadCoreField) {
+        val before = counts()
+
+        val answers = motorVehicleAnswers().apply { put(case.key, case.value) }
+        val questions =
+            IntakePayloads.motorVehicleQuestions().apply {
+                val kind =
+                    CoreFields.ALL
+                        .single { it.key == case.key }
+                        .kind.literal
+                if (none { it["key"] == case.key }) add(IntakePayloads.question(case.key, "A core question", kind = kind))
+            }
+
+        val response = submit(request("pi_motor_vehicle", answers, questions))
+
+        assertEquals(listOf("answers.${case.key}"), fieldErrors(response))
+        assertTrue(response.body.contains(case.message), response.body)
+        assertEquals(before, counts())
+    }
+
+    /** A wrapper, so Micronaut doesn't try to inject the value as a bean. */
+    class BadCoreField(
+        private val name: String,
+        val key: String,
+        val value: Any,
+        val message: String,
+    ) {
+        override fun toString() = name
+    }
 
     @Test
     fun `an empty payload lists every missing field`() {
@@ -210,7 +268,7 @@ class IntakeIntegrationTest : TestPropertyProvider {
     fun `invalid collision answers are reported per field, together with envelope errors`() {
         val answers =
             motorVehicleAnswers().apply {
-                remove("narrative")
+                put("narrative", 42)
                 put("vehicles", listOf(mapOf("clientInVehicle" to listOf("yes"))))
                 put("policeAttended", 7)
             }
@@ -347,6 +405,12 @@ class IntakeIntegrationTest : TestPropertyProvider {
                 request("pi_slip_and_fall", questions = IntakePayloads.slipAndFallQuestions().map { it + ("label" to "Marmalade label") }),
             )
             submit(request(questions = IntakePayloads.motorVehicleQuestions().map { it + ("label" to "Marmalade ".repeat(100)) }))
+            submit(
+                request(
+                    answers = motorVehicleAnswers().filterKeys { it !in CoreFields.KEYS },
+                    questions = IntakePayloads.motorVehicleQuestions().filter { it["key"] !in CoreFields.KEYS },
+                ),
+            )
             submit(request().apply { put("matterType", "wills") })
             submit(request().apply { put("email", FAIL_ON_COMMIT_EMAIL) })
             client.send(
@@ -382,6 +446,18 @@ class IntakeIntegrationTest : TestPropertyProvider {
     }
 
     private companion object {
+        /** One wrong type or over-limit value per core field, and the expected message. */
+        @JvmStatic
+        fun badCoreFields(): List<BadCoreField> =
+            listOf(
+                BadCoreField("opposingParties not a list", "opposingParties", "Northgate", "must be a list"),
+                BadCoreField("othersInvolved too many", "othersInvolved", List(11) { "P$it" }, "must have at most 10 entries"),
+                BadCoreField("otherDriverInsurer too long", "otherDriverInsurer", "x".repeat(201), "must be at most 200 characters"),
+                BadCoreField("occurredOn not text", "occurredOn", listOf("May"), "must be text"),
+                BadCoreField("narrative too long", "narrative", "x".repeat(10_001), "must be at most 10000 characters"),
+                BadCoreField("outcomeSought not text", "outcomeSought", true, "must be text"),
+            )
+
         const val FAIL_ON_COMMIT_EMAIL = "fail-on-commit@example.test"
         const val FAIL_ENQUEUE_EMAIL = "fail-enqueue@example.test"
 

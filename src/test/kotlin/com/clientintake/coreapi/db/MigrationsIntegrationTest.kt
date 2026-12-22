@@ -80,7 +80,7 @@ class MigrationsIntegrationTest {
     fun `the questions migration purges test submissions and leaves audit_log append-only`() {
         TestPostgres.emptyDatabase().connect().use { connection ->
             migrate(connection)
-            rollback(connection, 3) // 0012's three changesets: the purge's rollback does nothing
+            rollback(connection, 4) // 0013, then 0012's three changesets: the purge's rollback does nothing
             connection.createStatement().use { it.execute(PRE_QUESTIONS_DATA) }
 
             migrate(connection)

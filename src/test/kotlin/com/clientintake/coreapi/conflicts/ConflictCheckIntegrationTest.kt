@@ -231,6 +231,65 @@ class ConflictCheckIntegrationTest : TestPropertyProvider {
     }
 
     @Test
+    fun `with no other party named, the client's name is still checked and the no-other-parties flag is set`() {
+        val s = Scenario(clientName = "Zed Client", opposing = emptyList(), others = emptyList())
+        s.addEntry("Unrelated Holdings")
+
+        s.runCheck()
+
+        assertEquals(ConflictStatus.CLEAR, s.row().conflictStatus)
+        assertTrue(s.row().conflictNoOtherParties!!)
+        assertTrue(s.detail().get("conflictCheckNoOtherParties")!!.booleanValue)
+
+        val client = s.addEntry("Zed Client")
+        s.runCheck()
+
+        assertEquals(ConflictStatus.REVIEW_NEEDED, s.row().conflictStatus)
+        assertEquals(listOf(client to "Zed Client"), s.matches().map { it.recordId to it.enteredName })
+        assertTrue(s.row().conflictNoOtherParties!!)
+    }
+
+    @Test
+    fun `with another party named, the no-other-parties flag is false`() {
+        val s = Scenario(opposing = emptyList(), others = listOf("Crestline Insurance"))
+
+        s.runCheck()
+
+        assertEquals(ConflictStatus.CLEAR, s.row().conflictStatus)
+        assertFalse(s.row().conflictNoOtherParties!!)
+        assertFalse(s.detail().get("conflictCheckNoOtherParties")!!.booleanValue)
+    }
+
+    @Test
+    fun `a re-check that finds names clears the no-other-parties flag, and a pending re-check keeps the last result`() {
+        val s = Scenario(opposing = emptyList(), others = emptyList())
+        s.runCheck()
+        assertTrue(s.row().conflictNoOtherParties!!)
+        dsl
+            .update(SUBMISSION)
+            .set(SUBMISSION.ANSWERS, JSONB.valueOf(jsonMapper.writeValueAsString(mapOf("opposingParties" to listOf("Northgate Property")))))
+            .where(SUBMISSION.ID.eq(s.submission))
+            .execute()
+
+        s.recheck()
+
+        assertEquals(ConflictStatus.PENDING, s.row().conflictStatus)
+        assertTrue(s.row().conflictNoOtherParties!!, "only a completed check changes the flag")
+
+        s.runCheck()
+
+        assertEquals(ConflictStatus.CLEAR, s.row().conflictStatus)
+        assertFalse(s.row().conflictNoOtherParties!!)
+    }
+
+    @Test
+    fun `the no-other-parties flag is false before the first check`() {
+        val s = Scenario(opposing = emptyList(), others = emptyList())
+
+        assertFalse(s.detail().get("conflictCheckNoOtherParties")!!.booleanValue)
+    }
+
+    @Test
     fun `the client, opposing parties, and others involved (v1) are all checked, on names and aliases`() {
         val s = Scenario(clientName = "Zed Client", opposing = listOf("Northgate Property"), others = listOf("Crestline Insurance"))
         val client = s.addEntry("Zed Client")

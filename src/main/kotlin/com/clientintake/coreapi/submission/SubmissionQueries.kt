@@ -186,6 +186,7 @@ class SubmissionQueries(
             status = s.status!!.literal,
             conflictStatus = s.conflictStatus!!.literal,
             conflictCheckedAt = s.conflictCheckedAt,
+            conflictCheckNoOtherParties = s.conflictNoOtherParties!!,
             recheckNeeded = recheckNeeded(s.conflictStatus!!, s.conflictCheckedAt, conflictListUpdatedAt(user.firmId)),
             assignedTo = s.assignedTo,
             assigneeName = assigneeName,
