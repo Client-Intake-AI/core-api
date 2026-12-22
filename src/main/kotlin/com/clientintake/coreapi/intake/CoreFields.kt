@@ -6,7 +6,9 @@ package com.clientintake.coreapi.intake
  * wording stored with the submission. These keys are a contract with core-web-app: change one only with a matching
  * core-web-app change and a developer's review. Code reads them through these definitions, never as loose strings.
  *
- * Each applies to every matter type, with the limits question set v2 had (PRI-54).
+ * Each applies to every matter type, with the type and limits question set v2 had (PRI-54). Every one is optional
+ * (PRI-69): core-web-app decides which questions are asked and which are required. The contract is the key and the
+ * type: a core field that is answered must have its type and fit its limits.
  */
 object CoreFields {
     /** Names checked for conflicts (LLD §8.2), and the defendants. Optional: the client may not know them (PRI-54). */
@@ -19,10 +21,10 @@ object CoreFields {
     val OTHER_DRIVER_INSURER = TextQuestion("otherDriverInsurer", maxLength = SHORT_TEXT)
 
     /** Free text: an approximate date ("around March 2024") is fine. The prompt's date line. */
-    val OCCURRED_ON = TextQuestion("occurredOn", required = true, maxLength = SHORT_TEXT)
+    val OCCURRED_ON = TextQuestion("occurredOn", maxLength = SHORT_TEXT)
 
     /** The client's account, the end of the prompt. */
-    val NARRATIVE = TextQuestion("narrative", required = true, minLength = 20, maxLength = 10_000)
+    val NARRATIVE = TextQuestion("narrative", maxLength = 10_000)
 
     /** What the client hopes for. A prompt line when asked. */
     val OUTCOME_SOUGHT = TextQuestion("outcomeSought")

@@ -46,12 +46,12 @@ data class IntakeRequest(
         type = "object",
         requiredMode = Schema.RequiredMode.REQUIRED,
         description =
-            "The answers, by question key. The core fields (`opposingParties`, `othersInvolved`, " +
-                "`otherDriverInsurer`, `occurredOn`, `narrative`, `outcomeSought`; intake/CoreFields.kt) have fixed " +
-                "types and limits. Any other key (`^[a-zA-Z][a-zA-Z0-9]{0,63}$`) is accepted when its value is text " +
-                "(at most 10,000 characters), a list of at most 20 texts, or a list of at most 10 groups (objects of " +
-                "at most 30 text fields); at most 100 answers and 200 KB. Field errors use paths such as " +
-                "`answers.vehicles[0].driver`.",
+            "The answers, by question key. None is required. The core fields (`opposingParties`, `othersInvolved`, " +
+                "`otherDriverInsurer`, `occurredOn`, `narrative`, `outcomeSought`; intake/CoreFields.kt) are optional " +
+                "but, when answered, have fixed types and limits. Any other key (`^[a-zA-Z][a-zA-Z0-9]{0,63}$`) is " +
+                "accepted when its value is text (at most 10,000 characters), a list of at most 20 texts, or a list " +
+                "of at most 10 groups (objects of at most 30 text fields); at most 100 answers and 200 KB. Field " +
+                "errors use paths such as `answers.vehicles[0].driver`.",
     )
     val answers: JsonNode?,
     // A list of JSON entries, so a wrong entry is a 422 on that entry rather than a 400 for the body.

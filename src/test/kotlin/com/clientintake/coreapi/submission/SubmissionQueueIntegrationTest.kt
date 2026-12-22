@@ -364,6 +364,7 @@ class SubmissionQueueIntegrationTest : TestPropertyProvider {
                 "status",
                 "conflictStatus",
                 "conflictCheckedAt",
+                "conflictCheckNoOtherParties",
                 "recheckNeeded",
                 "assignedTo",
                 "assigneeName",

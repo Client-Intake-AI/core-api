@@ -31,7 +31,17 @@ const val CONFLICT_CHECK_JOB = "conflict_check"
 internal fun enteredNames(
     clientName: String,
     answers: JsonNode,
-): List<String> = listOf(clientName) + CoreFields.CONFLICT_CHECKED.flatMap { it.texts(answers) }
+): List<String> = listOf(clientName) + otherPartyNames(answers)
+
+/** The names in [CoreFields.CONFLICT_CHECKED], all optional (PRI-69). */
+private fun otherPartyNames(answers: JsonNode): List<String> = CoreFields.CONFLICT_CHECKED.flatMap { it.texts(answers) }
+
+/**
+ * True when [answers] name no other party to check (PRI-69): only the client's own name is compared, so a `clear`
+ * result proves little. A name the matcher would skip (it normalizes to "", e.g. blank or only a legal suffix) doesn't
+ * count.
+ */
+internal fun noOtherParties(answers: JsonNode): Boolean = otherPartyNames(answers).none { normalizeName(it).isNotEmpty() }
 
 /**
  * "Re-check needed" (F11): the conflict list changed after the submission's last completed check. False while a
@@ -58,8 +68,9 @@ fun recheckNeeded(
  * - a new match is inserted unresolved.
  *
  * Then `conflict_status` is `clear` (no current matches), `review_needed` (any unresolved), or `resolved`, and
- * `conflict_checked_at` is set. An `authorized` submission with a new match goes back to `conflict_review` through the
- * state machine, which writes the audit event. Running it again with nothing changed changes nothing but
+ * `conflict_checked_at` and `conflict_no_other_parties` ([noOtherParties]) are set, in the same update. An
+ * `authorized` submission with a new match goes back to `conflict_review` through the state machine, which writes the
+ * audit event. Running it again with nothing changed changes nothing but
  * `conflict_checked_at`, so redelivery is safe.
  */
 @Singleton
@@ -78,8 +89,9 @@ class ConflictCheck(
     }
 
     /**
-     * Sets `failed` once the job has no attempts left. Only the status changes: matches and intake data stay as they
-     * were. Skipped if a newer check has been queued since (it owns the `pending` status now).
+     * Sets `failed` once the job has no attempts left. Only the status changes: matches, intake data, and
+     * `conflict_no_other_parties` (the last completed check's) stay as they were. Skipped if a newer check has been
+     * queued since (it owns the `pending` status now).
      */
     override fun onFailed(job: Job) {
         dsl.transaction { cfg ->
@@ -173,6 +185,7 @@ class ConflictCheck(
             .update(SUBMISSION)
             .set(SUBMISSION.CONFLICT_STATUS, conflictStatus)
             .set(SUBMISSION.CONFLICT_CHECKED_AT, DSL.field("clock_timestamp()", OffsetDateTime::class.java))
+            .set(SUBMISSION.CONFLICT_NO_OTHER_PARTIES, noOtherParties(answers))
             .where(SUBMISSION.ID.eq(submissionId))
             .execute()
 

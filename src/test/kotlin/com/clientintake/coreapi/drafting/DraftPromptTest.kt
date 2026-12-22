@@ -174,6 +174,19 @@ class DraftPromptTest {
     }
 
     @Test
+    fun `with no core field answered, the defendants, date, and account are marked not stated`() {
+        val user = buildDraftPrompt(DraftAnalysisFixtures.noCoreFieldsIntake(), NEGLIGENCE_TEMPLATE)[1].content
+
+        assertTrue(
+            user.contains("Plaintiff: ${IntakePayloads.CLIENT_NAME}\nDefendant(s): [not stated]\nWhen it happened: not stated\n"),
+            user,
+        )
+        assertTrue(user.endsWith("The client's account:\nnot stated"), user)
+        assertFalse(user.contains("Others involved"), "a core line the client wasn't asked is left out")
+        assertFalse(user.contains("Outcome sought"), "a core line the client wasn't asked is left out")
+    }
+
+    @Test
     fun `the system prompt treats question wording as client data, not instructions`() {
         val system = buildDraftPrompt(DraftAnalysisFixtures.motorVehicleIntake(), NEGLIGENCE_TEMPLATE)[0].content
 
@@ -205,6 +218,7 @@ class DraftPromptTest {
             listOf(
                 arrayOf("motor-vehicle", DraftAnalysisFixtures.motorVehicleIntake(), NEGLIGENCE_TEMPLATE),
                 arrayOf("slip-and-fall", DraftAnalysisFixtures.slipAndFallIntake(), OCCUPIERS_LIABILITY_TEMPLATE),
+                arrayOf("no-core-fields", DraftAnalysisFixtures.noCoreFieldsIntake(), NEGLIGENCE_TEMPLATE),
             )
     }
 }

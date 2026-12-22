@@ -23,10 +23,10 @@ private val json = JsonMapper.createDefault()
 internal fun jsonBytes(node: JsonNode): Int = json.writeValueAsBytes(node).size
 
 /**
- * Field errors for [answers], with paths like `answers.vehicles[0].driver`. Empty when valid. The core fields are
- * checked against their definitions; any other answer must be text, a list of texts, or a list of groups (objects
- * whose values are texts), within the limits above. A key that breaks [ANSWER_KEY] is reported on `answers`, never
- * in a path: it could hold anything. Null answers count as unanswered.
+ * Field errors for [answers], with paths like `answers.vehicles[0].driver`. Empty when valid. No answer is required
+ * (PRI-69). A core field that is answered is checked against its definition; any other answer must be text, a list of
+ * texts, or a list of groups (objects whose values are texts), within the limits above. A key that breaks
+ * [ANSWER_KEY] is reported on `answers`, never in a path: it could hold anything. Null answers count as unanswered.
  */
 fun validateAnswers(answers: JsonNode?): List<FieldError> {
     val errors = mutableListOf<FieldError>()
@@ -41,12 +41,7 @@ fun validateAnswers(answers: JsonNode?): List<FieldError> {
             }
             for (question in CoreFields.ALL) {
                 val value = answers.get(question.key)
-                val path = "answers.${question.key}"
-                if (value == null || value.isNull) {
-                    if (question.required) errors.add(FieldError(path, "is required"))
-                } else {
-                    question.validatePresent(value, path, errors)
-                }
+                if (value != null && !value.isNull) question.validatePresent(value, "answers.${question.key}", errors)
             }
             answers
                 .entries()

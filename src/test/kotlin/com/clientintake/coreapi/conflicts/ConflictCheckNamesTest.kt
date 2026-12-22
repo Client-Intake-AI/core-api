@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.time.OffsetDateTime
 
 class ConflictCheckNamesTest {
@@ -32,6 +34,24 @@ class ConflictCheckNamesTest {
             IntakePayloads.toNode(mapOf("opposingParties" to 7, "otherDriverInsurer" to listOf(1), "narrative" to "Quixote"))
 
         assertEquals(listOf("Client"), enteredNames("Client", answers))
+    }
+
+    @Test
+    fun `no other parties when no opposing party, other person, or insurer is named`() {
+        assertTrue(noOtherParties(IntakePayloads.toNode(emptyMap<String, Any>())))
+        assertTrue(noOtherParties(IntakePayloads.toNode(mapOf("opposingParties" to emptyList<String>(), "narrative" to "Quixote"))))
+        assertTrue(
+            noOtherParties(IntakePayloads.toNode(mapOf("otherDriverInsurer" to "  ", "othersInvolved" to listOf("Inc.")))),
+            "names the matcher skips don't count",
+        )
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["opposingParties", "othersInvolved", "otherDriverInsurer"])
+    fun `any one named party is enough`(key: String) {
+        val value: Any = if (key == "otherDriverInsurer") "Crestline" else listOf("Crestline")
+
+        assertFalse(noOtherParties(IntakePayloads.toNode(mapOf(key to value))))
     }
 
     @Test
