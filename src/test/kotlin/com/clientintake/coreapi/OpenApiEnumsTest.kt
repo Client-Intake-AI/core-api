@@ -17,6 +17,7 @@ import com.clientintake.coreapi.db.jooq.enums.ScanStatus
 import com.clientintake.coreapi.db.jooq.enums.SubmissionStatus
 import com.clientintake.coreapi.db.jooq.enums.UserRole
 import com.clientintake.coreapi.db.jooq.enums.UserStatus
+import com.clientintake.coreapi.intake.QuestionKind
 import org.jooq.EnumType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -72,6 +73,7 @@ class OpenApiEnumsTest {
                 "matterStatus",
                 "entityType",
                 "outcome",
+                "kind",
                 "role",
             )
         val missing =
@@ -144,6 +146,7 @@ class OpenApiEnumsTest {
                 "ReadyResponse.status" to listOf("ready"),
                 // Requests
                 "IntakeRequest.matterType" to literals<MatterType>(),
+                "IntakeQuestion.kind" to QuestionKind.entries.map { it.literal },
                 "AttachmentUploadRequest.mimeType" to ALLOWED_ATTACHMENT_TYPES.keys.toList(),
                 "AttachmentUploadRequest.category" to literals<AttachmentCategory>(),
                 "DeclineRequest.reasonCode" to literals<DeclineReason>(),

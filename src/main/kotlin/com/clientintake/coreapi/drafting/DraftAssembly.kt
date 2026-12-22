@@ -1,5 +1,6 @@
 package com.clientintake.coreapi.drafting
 
+import com.clientintake.coreapi.intake.CoreFields
 import io.micronaut.json.tree.JsonNode
 
 /** A bracketed placeholder, e.g. `[DATE TO BE CONFIRMED]`. */
@@ -67,15 +68,8 @@ private fun placeholderPlaces(text: String): List<PlaceholderPlace> {
     }
 }
 
-/** The opposing parties the client named (`answers.opposingParties`), the defendants of the claim. */
-internal fun defendantsFrom(answers: JsonNode): List<String> =
-    answers
-        .get("opposingParties")
-        ?.takeIf { it.isArray }
-        ?.values()
-        ?.filter { it.isString }
-        ?.map { it.stringValue }
-        .orEmpty()
+/** The opposing parties the client named ([CoreFields.OPPOSING_PARTIES]), the defendants of the claim. */
+internal fun defendantsFrom(answers: JsonNode): List<String> = CoreFields.OPPOSING_PARTIES.texts(answers)
 
 /**
  * The Form 14A input for a draft (LLD §8.3): the client as plaintiff, the opposing parties as defendants, the model's

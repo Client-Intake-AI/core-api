@@ -324,6 +324,7 @@ class SubmissionQueueIntegrationTest : TestPropertyProvider {
         dsl
             .update(SUBMISSION)
             .set(SUBMISSION.ANSWERS, JSONB.valueOf("""{"incidentDate":"2026-01-02","othersInvolved":["Sam Roe"]}"""))
+            .set(SUBMISSION.QUESTIONS, JSONB.valueOf(QUESTIONS))
             .set(SUBMISSION.CLIENT_PHONE, "416-555-0100")
             .set(SUBMISSION.CONFLICT_CHECKED_AT, OffsetDateTime.now())
             .where(SUBMISSION.ID.eq(submission))
@@ -369,7 +370,7 @@ class SubmissionQueueIntegrationTest : TestPropertyProvider {
                 "createdAt",
                 "client",
                 "answers",
-                "answersSchemaVersion",
+                "questions",
                 "disclaimerAcknowledgedAt",
                 "attachments",
                 "conflictMatches",
@@ -388,6 +389,8 @@ class SubmissionQueueIntegrationTest : TestPropertyProvider {
             """{"incidentDate":"2026-01-02","othersInvolved":["Sam Roe"]}""",
             jsonMapper.writeValueAsString(body.field("answers")),
         )
+        // In the stored order, which isn't alphabetical.
+        assertEquals(QUESTIONS, jsonMapper.writeValueAsString(body.field("questions")))
 
         val attachments = body.field("attachments")
         assertEquals(1, attachments.size())
@@ -533,5 +536,15 @@ class SubmissionQueueIntegrationTest : TestPropertyProvider {
 
         val text = appender.list.joinToString("\n") { "${it.formattedMessage} ${it.keyValuePairs.orEmpty()}" }
         listOf("Test Client", "client@example.test", "Jane").forEach { assertFalse(text.contains(it), text) }
+    }
+
+    private companion object {
+        /** A questions snapshot as stored, in the order shown (not alphabetical). Serialized as the API returns it. */
+        const val QUESTIONS =
+            """[{"key":"othersInvolved","label":"Who else was involved?","section":"About the incident","kind":"textList"},""" +
+                """{"key":"incidentDate","label":"When did it happen?","kind":"text"},""" +
+                """{"key":"policeAttended","label":"Did the police come?","kind":"choice",""" +
+                """"choices":[{"value":"yes","label":"Yes"},{"value":"no","label":"No"}]},""" +
+                """{"key":"vehicles","label":"Each vehicle","kind":"group","fields":[{"key":"driver","label":"The driver"}]}]"""
     }
 }

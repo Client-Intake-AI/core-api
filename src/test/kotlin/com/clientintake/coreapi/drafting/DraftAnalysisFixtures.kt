@@ -2,6 +2,8 @@ package com.clientintake.coreapi.drafting
 
 import com.clientintake.coreapi.db.jooq.enums.MatterType
 import com.clientintake.coreapi.intake.IntakePayloads
+import com.clientintake.coreapi.intake.IntakeQuestion
+import com.clientintake.coreapi.intake.checkQuestions
 import io.micronaut.json.JsonMapper
 
 /** Synthetic model output and intake for drafting tests. `Xylophone` marks model output so log tests can find it. */
@@ -40,17 +42,19 @@ object DraftAnalysisFixtures {
 
     fun toJson(value: Any): String = json.writeValueAsString(value)
 
-    fun motorVehicleIntake() = intake(MatterType.PI_MOTOR_VEHICLE, IntakePayloads.motorVehicleAnswers(), "2")
+    fun motorVehicleIntake() =
+        intake(MatterType.PI_MOTOR_VEHICLE, IntakePayloads.motorVehicleAnswers(), IntakePayloads.motorVehicleQuestions())
 
-    fun slipAndFallIntake() = intake(MatterType.PI_SLIP_AND_FALL, IntakePayloads.slipAndFallAnswers(), "2")
-
-    fun motorVehicleIntakeV1() = intake(MatterType.PI_MOTOR_VEHICLE, IntakePayloads.motorVehicleAnswersV1(), "1")
-
-    fun slipAndFallIntakeV1() = intake(MatterType.PI_SLIP_AND_FALL, IntakePayloads.slipAndFallAnswersV1(), "1")
+    fun slipAndFallIntake() =
+        intake(MatterType.PI_SLIP_AND_FALL, IntakePayloads.slipAndFallAnswers(), IntakePayloads.slipAndFallQuestions())
 
     fun intake(
         matterType: MatterType,
         answers: Map<String, Any?>,
-        answersSchemaVersion: String,
-    ) = DraftingIntake(IntakePayloads.CLIENT_NAME, matterType, IntakePayloads.toNode(answers), answersSchemaVersion)
+        questions: List<Map<String, Any?>>,
+    ) = DraftingIntake(IntakePayloads.CLIENT_NAME, matterType, IntakePayloads.toNode(answers), parsedQuestions(questions))
+
+    /** A snapshot as `POST /public/intake` stores it. */
+    fun parsedQuestions(questions: List<Map<String, Any?>>): List<IntakeQuestion> =
+        checkQuestions(IntakePayloads.toNode(questions), null).also { check(it.errors.isEmpty()) { it.errors } }.questions
 }

@@ -107,7 +107,7 @@ class Fixtures(
             .set(SUBMISSION.CLIENT_NAME, "Test Client")
             .set(SUBMISSION.CLIENT_EMAIL, "client@example.test")
             .set(SUBMISSION.ANSWERS, JSONB.valueOf("{}"))
-            .set(SUBMISSION.ANSWERS_SCHEMA_VERSION, "1")
+            .set(SUBMISSION.QUESTIONS, JSONB.valueOf("[]"))
             .set(SUBMISSION.DISCLAIMER_ACKNOWLEDGED_AT, OffsetDateTime.now())
             .returningResult(SUBMISSION.ID)
             .fetchSingle()

@@ -2,8 +2,8 @@ package com.clientintake.coreapi.evals
 
 import com.clientintake.coreapi.db.jooq.enums.MatterType
 import com.clientintake.coreapi.drafting.buildDraftPrompt
-import com.clientintake.coreapi.intake.INTAKE_SCHEMAS
-import com.clientintake.coreapi.intake.questionSet
+import com.clientintake.coreapi.intake.checkQuestions
+import com.clientintake.coreapi.intake.validateAnswers
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -23,19 +23,19 @@ class EvalFixturesTest {
     }
 
     @Test
-    fun `every fixture is a valid intake for its question-set version`() {
+    fun `every fixture is a valid intake, with a questions snapshot listing every answer`() {
         fixtures.forEach { f ->
-            val schema = requireNotNull(questionSet(f.matterType, f.answersSchemaVersion)) { "${f.id}: unknown version" }
-            assertEquals(emptyList<Any>(), schema.validate(f.answers), f.id)
+            assertEquals(emptyList<Any>(), validateAnswers(f.answers), f.id)
+            assertEquals(emptyList<Any>(), checkQuestions(f.questionsJson, f.answers).errors, f.id)
         }
     }
 
     @Test
-    fun `the current question set has a complete and a sparse fixture for each matter type`() {
-        INTAKE_SCHEMAS.values.forEach { schema ->
-            val current = fixtures.filter { it.matterType == schema.matterType && it.answersSchemaVersion == schema.version }
-            assertTrue(current.any { it.kind == FixtureKind.COMPLETE }, "${schema.matterType.literal} v${schema.version}")
-            assertTrue(current.any { it.kind == FixtureKind.SPARSE }, "${schema.matterType.literal} v${schema.version}")
+    fun `each matter type has a complete and a sparse fixture`() {
+        MatterType.entries.forEach { type ->
+            val ofType = fixtures.filter { it.matterType == type }
+            assertTrue(ofType.any { it.kind == FixtureKind.COMPLETE }, type.literal)
+            assertTrue(ofType.any { it.kind == FixtureKind.SPARSE }, type.literal)
         }
     }
 

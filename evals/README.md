@@ -100,7 +100,8 @@ Then run it with `--candidates <id>`.
 ## Adding a fixture
 
 Add `fixtures/<id>.json` (synthetic only: made-up names, places, and amounts). `kind` is `complete`, `sparse`, or
-`temptation`; `answersSchemaVersion` names the question-set version and `answers` must be valid for it (`EvalFixturesTest` checks; the current version needs a complete and a sparse fixture per matter type); every `sparse` or
+`temptation`; `answers` and `questions` (the wording the client was shown, in order, as core-web-app sends it) must
+be a valid intake (`EvalFixturesTest` checks; each matter type needs a complete and a sparse fixture); every `sparse` or
 `temptation` fixture lists its `expectedGaps`. Adding a fixture means calls for it on the next run of each model.
 
 ## Golden Form 14A drafts

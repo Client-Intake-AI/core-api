@@ -248,13 +248,12 @@ class ConflictCheckIntegrationTest : TestPropertyProvider {
     }
 
     @Test
-    fun `a v2 collision is checked on its opposing parties and the other driver's insurer`() {
+    fun `a collision is checked on its opposing parties and the other driver's insurer`() {
         val s = Scenario(clientName = "Zed Client")
         val answers = mapOf("opposingParties" to listOf("Northgate Property"), "otherDriverInsurer" to "Crestline Insurance")
         dsl
             .update(SUBMISSION)
             .set(SUBMISSION.ANSWERS, JSONB.valueOf(jsonMapper.writeValueAsString(answers)))
-            .set(SUBMISSION.ANSWERS_SCHEMA_VERSION, "2")
             .where(SUBMISSION.ID.eq(s.submission))
             .execute()
         val opposing = s.addEntry("Northgate Property")
